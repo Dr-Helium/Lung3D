@@ -15,25 +15,25 @@
 
 ## 三维重建界面
 
-以下截图来自 Lung3D 桌面版的三维查看器。为保护患者隐私，演示使用程序生成的合成模型，不含真实病例或 CT 影像。图中结构仅用于展示界面和图层效果。
+以下三张截图由 Lung3D 桌面版查看器渲染，展示同一例胸部 CT 的三维重建结果。截图仅显示三维结构和操作界面，不含原始切片、患者姓名、病历号或结节标注。
 
 ### 双肺血管与支气管
 
 从正面查看双肺。蓝色为肺动脉，红色为肺静脉，灰白色为气管和支气管。右侧可分别调节各层的透明度。
 
-![Lung3D 正面视图，显示双肺动脉、静脉和支气管的合成分支](assets/screenshots/trees.png)
+![Lung3D 正面视图，显示双肺动脉、静脉和支气管的分支](assets/screenshots/reconstruction-trees.png)
 
 ### 肺叶叠加
 
 点击「五叶」，在管道外叠加半透明的肺叶，观察分支与各肺叶的位置关系。
 
-![Lung3D 五叶视图，半透明肺叶内可见血管和支气管](assets/screenshots/lobes.png)
+![Lung3D 五叶视图，半透明肺叶内可见血管和支气管](assets/screenshots/reconstruction-lobes.png)
 
 ### 肺段分区
 
 点击「全段」，再切换到「背面」，从后方查看不同颜色的肺段。实际重建中的肺段边界为估算结果。
 
-![Lung3D 背面视图，以不同颜色展示合成模型的 18 个肺段](assets/screenshots/segments.png)
+![Lung3D 背面视图，以不同颜色展示 18 个估算肺段](assets/screenshots/reconstruction-segments.png)
 
 ## 使用许可与隐私
 
