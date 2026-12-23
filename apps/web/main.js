@@ -7,9 +7,8 @@ picker.accept='.lung3d'
 picker.hidden=true
 document.body.append(picker)
 document.querySelector('header small').textContent='模型查看器'
-document.querySelector('#home h1').textContent='浏览肺部三维模型'
-document.querySelector('#home p').textContent='选择本机的 .lung3d 文件，对照三维模型与轴位 CT。文件仅在浏览器中读取。'
-document.querySelector('#choose').textContent='打开 .lung3d 文件'
+document.querySelector('#home .models h1').textContent='浏览肺部三维模型'
+document.querySelector('#home .models p').textContent='选择本机的 .lung3d 文件，对照三维模型与轴位 CT。文件仅在浏览器中读取。'
 document.querySelector('#open').textContent='打开模型'
 document.querySelector('#snapshot').textContent='保存视图'
 

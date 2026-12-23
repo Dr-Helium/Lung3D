@@ -8,14 +8,14 @@ Mac 构建沿用 PyTorch MPS、原始 FP32 权重及 CPU 回退。历史方案�
 
 | 路径 | 职责与入口 |
 | --- | --- |
-| `apps/macos/` | macOS 宿主。入口 `Sources/main.swift`，应用配置 `Resources/Info.plist`，打包入口 `build.sh`。 |
+| `apps/macos/` | macOS 宿主。入口 `Sources/main.swift`，更新检查见 `Sources/Updates.swift` 和 `tests/macos/`，应用配置 `Resources/Info.plist`，打包入口 `build.sh`。 |
 | `apps/web/` | 浏览器入口 `main.js`、响应式覆盖样式 `viewer.css`、单文件构建 `build.mjs`。产物为 `dist/web/index.html`。 |
 | `packages/format/javascript/` | `archive.mjs` 提供 `openArchive(file)`，返回模型数据 `payload` 和按层读取 JPEG 的 `slice(z)`。`zip.mjs` 管目录索引、解压和 CRC 校验。 |
 | `tests/format/` | 合成归档测试及与 Python zipfile 的逐文件比对。 |
 | `packages/workbench/` | 共用工作区，桌面入口为 `src/desktop.js`。页面和样式在 `index.html`，交互、阅片、重建控制和浏览布局在 `src/ui.js`。 |
 | `packages/bridge/src/desktop.mjs` | `connectDesktop` 负责 WKWebView 和 WebView2 的消息收发。Windows 端仅实现了前端适配。 |
 | `packages/viewer/src/` | `viewer.js` 负责 GLB 加载、三维场景、选点、图层、剖切、截线及截图。`anatomy.js` 管肺叶肺段，`lobe.mjs` 关联全肺与单叶管道网格，`depth.js` 管深度渲染，`lesion.js` 管结节表面。 |
-| `engine/lung3d/` | `engine.py` 负责消息与任务调度。`dicom_io.py` 读取 CT，`archive_io.py` 读写模型包，`lesions.py` 处理结节，`geometry.py` 提取表面，`tubes.py` 处理管道树及单叶分支回溯，`regions.py` 处理肺叶肺段。 |
+| `engine/lung3d/` | `engine.py` 负责消息与任务调度。`dicom_source.py` 读取 ZIP、RAR、7Z 和文件夹，`dicom_io.py` 筛选序列并读取 CT，`archive_io.py` 读写模型包，`lesions.py` 处理结节，`geometry.py` 提取表面，`tubes.py` 处理管道树及单叶分支回溯，`regions.py` 处理肺叶肺段。 |
 | `engine/lung3d/inference/` | `__init__.py` 处理重采样和归一化，`sliding_window.py` 沿 z 轴滚动融合，`pytorch.py` 执行单个图块的推理。后端需返回可写的独立 FP32 分数，融合时原地乘权重。 |
 | `scripts/models/export.py` | 仅在构建时从可信训练文件导出推理配置及权重，逐张量验证。 |
 | `scripts/macos/` | 运行环境复制和图标生成。Swift 图标工具随脚本放置。 |

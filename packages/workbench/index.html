@@ -6,6 +6,11 @@ body{margin:0;color:#edf5fa;background:#101720;font:14px -apple-system,BlinkMacS
 header,nav,.row{display:flex;align-items:center;gap:12px}
 header{padding:0 22px;height:64px;border-bottom:var(--line)}
 header strong{font-size:21px;letter-spacing:-.7px}
+header a{border-left:var(--line);padding:4px 0 4px 12px;color:var(--a);font-size:13px;white-space:nowrap;text-decoration:none}
+header a:hover,header a:focus-visible{text-decoration:underline;text-underline-offset:3px}
+header a::after{content:" ↗"}
+@media(max-width:980px){header a span{display:none}}
+@media(max-width:520px){header a{display:none}}
 small,.dim{color:var(--dim);font-size:13px}
 .push{margin-left:auto}
 button,select{font:inherit;color:inherit;background:#21303e;border:1px solid #374858;border-radius:7px;padding:9px 15px;cursor:pointer}
@@ -14,12 +19,18 @@ button:disabled{opacity:.42;cursor:default}
 .primary{background:var(--a);color:#082c30;font-weight:600;border:0;padding:12px 22px}
 [hidden]{display:none!important}
 main{flex:1;min-height:0;display:flex}
-#home{margin:auto;text-align:center;max-width:560px}
-#home svg{width:164px;filter:drop-shadow(0 0 30px #36c5cc35)}
-h1{font-size:30px;letter-spacing:-1px;margin:18px 0 12px}
+#home{margin:auto;width:min(100%,1080px);display:flex;text-align:center;justify-content:center}
+#home .entry{flex:1;min-width:0;padding:24px 12px;display:flex;flex-direction:column;align-items:center;--accent:var(--a)}
+#home .models{--accent:#92bdff;border-left:var(--line)}
+#home svg{width:clamp(160px,25vh,204px);color:var(--accent);filter:drop-shadow(0 0 24px color-mix(in srgb,currentColor 16%,transparent))}
+#home h1{font-size:clamp(24px,2.4vw,30px);letter-spacing:-.6px;margin:24px 0 12px}
 p{line-height:1.7;color:var(--dim)}
-#home button{margin:18px 5px 0}
-#home .primary{font-size:16px;padding:14px 38px}
+#home p{margin:0 0 32px;line-height:1.85;font-size:15px}
+@media(min-width:840px) and (max-width:920px){#home p{font-size:14px}}
+#home button{margin-top:auto;min-width:210px;background:var(--accent);color:#0b1b29;font-size:16px;font-weight:600;border:0;padding:14px 24px;border-radius:9px}
+#home button:hover{filter:brightness(1.09)}
+#home button:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+#home .scans small{margin:10px 0 -28px;line-height:18px;font-size:12px}
 #desk{flex:1;display:flex;min-width:0}
 section{flex:1;display:flex;flex-direction:column;min-width:0;background:#05090e}
 nav{height:52px;padding:0 15px;background:#141e29;border-bottom:var(--line)}
@@ -150,12 +161,51 @@ button[aria-pressed=true]{color:var(--a);border-color:#3c817e;background:#153535
 <path fill="#163939" stroke-width="3" d="M39 21Q23 13 9 56T34 82Q45 79 44 60V33Q44 23 39 21ZM61 21Q77 13 91 56T66 82Q55 79 56 60V33Q56 23 61 21Z"/>
 <path stroke-width="5" d="M50 7V41L29 57L20 72M50 41L71 57L80 72"/>
 <path stroke-width="2" d="M29 57L30 37M29 57L15 58M26 63L35 71M71 57L70 37M71 57L85 58M74 63L65 71"/>
-</g></svg><strong>Lung3D</strong><small>肺部三维重建</small><span class="push" id="notice"></span><button id="browse" hidden>查看模型</button><button id="snapshot" hidden>保存视图 ↓</button><button id="open" hidden>打开文件…</button></header>
+</g></svg><strong>Lung3D</strong><small>肺部三维重建</small>
+<a href="https://github.com/Dr-Helium/Lung3D" target="_blank" rel="noopener noreferrer" aria-label="在浏览器中打开 GitHub 项目 Dr-Helium/Lung3D">GitHub<span> · Dr-Helium/Lung3D</span></a>
+<span class="push" id="notice"></span><button id="browse" hidden>查看模型</button><button id="snapshot" hidden>保存视图 ↓</button><button id="open" hidden>打开文件…</button></header>
 <main>
-<div id="home"><svg viewBox="0 0 100 100"><use href="#logo"/></svg>
+<div id="home">
+<div class="entry scans">
+<svg viewBox="0 0 200 164" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round">
+<defs>
+ <path id="slicePlate" d="M93 10Q100 7 107 10L183 48Q191 52 183 56L107 94Q100 97 93 94L17 56Q9 52 17 48Z"/>
+ <path id="axialLung" d="M92 36C88 29 66 31 55 43C42 58 68 74 86 69C95 66 86 60 86 54C85 47 98 45 92 36Z"/>
+</defs>
+<use href="#slicePlate" y="54" fill="#123035" opacity=".42"/>
+<use href="#slicePlate" y="36" fill="#163b40" opacity=".64"/>
+<use href="#slicePlate" y="18" fill="#194349" opacity=".85"/>
+<use href="#slicePlate" fill="#153b40"/>
+<ellipse cx="100" cy="52" rx="58" ry="27" fill="currentColor" fill-opacity=".24" stroke-width="1.5"/>
+<g fill="#101f29" stroke-width="1.5"><use href="#axialLung"/><use href="#axialLung" transform="translate(200 0) scale(-1 1)"/></g>
+<path d="M84 52l-15-5m7 3-7 8m47-6 15-5m-7 3 7 8" stroke-linecap="round" stroke-width="2"/>
+<ellipse cx="100" cy="68" rx="6" ry="3" fill="currentColor"/>
+</svg>
 <h1>从胸部 CT 开始重建</h1>
-<p>导入 DICOM 压缩包，重建肺动脉、肺静脉和支气管<br>重建完成后，在 CT 图上标记结节</p>
-<button class="primary" id="choose">选择 DICOM ZIP</button><button id="reopen">打开 .lung3d</button>
+<p>导入肺部高分辨率 CT，重建肺血管和气管<br>并在 CT 上标记肺结节，保存为三维模型</p>
+<button id="choose" aria-describedby="inputFormats">选择压缩包或文件夹</button>
+<small id="inputFormats">支持 DICOM 文件夹或 ZIP、RAR、7Z 压缩包</small>
+</div>
+<div class="entry models">
+<svg viewBox="0 0 200 164" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+<defs>
+ <g id="modelLung">
+  <path stroke-width="3" fill="#192f4b" d="M89 43C79 25 60 39 49 64S23 128 53 128Q67 128 84 118C97 110 91 92 91 76Q93 53 89 43Z"/>
+  <path opacity=".52" stroke-width="1.4" d="M80 37Q56 56 52 127M85 39Q71 63 71 123M53 56Q65 69 91 60M43 80Q64 96 91 83M37 103Q62 117 91 102"/>
+  <path stroke-width="4" d="M100 66L70 87L54 108M70 87L69 62M64 95L80 107"/>
+  <path stroke-width="2.5" d="M69 77L58 68M70 87L50 87M61 99L64 112M77 82L82 69"/>
+ </g>
+</defs>
+<path stroke-dasharray="4 6" opacity=".7" stroke-width="2" d="M12 103C8 65 174 37 187 65"/>
+<use href="#modelLung"/><use href="#modelLung" transform="translate(200 0) scale(-1 1)"/>
+<path stroke-width="7" d="M100 22V65"/>
+<path stroke-width="2.5" d="M187 65C202 100 19 144 12 103" stroke="#bcd8ff"/>
+<circle cx="150" cy="97" r="5" fill="currentColor" stroke="#132235" stroke-width="2"/>
+</svg>
+<h1>浏览已有重建模型</h1>
+<p>打开已有的三维模型，查看气管血管解剖结构<br>可自由选择显示的肺叶和肺段</p>
+<button id="reopen">打开 .lung3d 文件</button>
+</div>
 </div>
 <div id="desk" hidden>
 <section>

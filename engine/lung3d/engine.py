@@ -114,7 +114,7 @@ def run():
             if op == "open":
                 path = req["path"]
                 v = data = archive = mesh = labels = original = anatomy = lobar = None
-                if path.lower().endswith(".lung3d"):
+                if path.lower().endswith(".lung3d") and not os.path.isdir(path):
                     data, archive, meta, mesh, original, anatomy, lobar = archive_io.open_model(path)
                     send(meta=meta, model=encode(mesh), original=encode(original) if original else None, regions=encode(anatomy) if anatomy else None, lobar=encode(lobar) if lobar else None, size=len(data))
                 else:

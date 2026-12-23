@@ -29,4 +29,4 @@ const fs=require('fs'),esbuild=require('esbuild')
 const js=esbuild.buildSync({entryPoints:['packages/workbench/src/desktop.js'],bundle:true,minify:true,write:false}).outputFiles[0].text
 fs.writeFileSync('dist/macos/Lung3D.app/Contents/Resources/index.html',fs.readFileSync('packages/workbench/index.html','utf8').replace('/*BUNDLE*/',()=>js))
 JS
-swiftc -module-cache-path "${TMPDIR:-/tmp}/lung-swift" apps/macos/Sources/main.swift -o dist/macos/Lung3D.app/Contents/MacOS/Lung3D
+swiftc -module-cache-path "${TMPDIR:-/tmp}/lung-swift" apps/macos/Sources/*.swift -o dist/macos/Lung3D.app/Contents/MacOS/Lung3D

@@ -4,6 +4,15 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 export LUNG_RUNTIME="${LUNG_RUNTIME:-$root/dist/macos/Lung3D.app/Contents/Resources}"
 export PYTHONPATH="$root/engine/lung3d"
 python="$LUNG_RUNTIME/python/bin/python3.12"
+if [ "$(uname -s)" = Darwin ]; then
+  (
+    build=$(mktemp -d "${TMPDIR:-/tmp}/lung-updates.XXXXXXXX")
+    trap 'rm -f "$build/updates"; rmdir "$build"' EXIT
+    swiftc -module-cache-path "${TMPDIR:-/tmp}/lung-swift" "$root/apps/macos/Sources/Updates.swift" \
+      "$root/tests/macos/UpdatesTest.swift" -o "$build/updates"
+    "$build/updates"
+  )
+fi
 if [ "$#" -eq 0 ]; then
   exec "$python" -B -m unittest discover -s "$root/tests/engine"
 fi

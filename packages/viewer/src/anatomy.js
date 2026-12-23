@@ -14,7 +14,7 @@ export function anatomyControls(T,u,group,refresh,locked){
  u.regionList.hidden=!group
  u.regionPanel.hidden=false
  if(!group){
-  info.textContent=locked?'此模型包没有肺叶数据，请从原 ZIP 重新重建。':'本次未获得肺叶分割结果。'
+  info.textContent=locked?'此模型包没有肺叶数据，请用原始 DICOM 重新重建。':'本次未获得肺叶分割结果。'
   return null
  }
  function row(id,lobe,seg,host){

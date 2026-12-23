@@ -117,7 +117,9 @@ async function receive(r){
   }catch(e){if(version===token)fail('三维预览失败。'+e.message)}
  }
 }
-u.choose.onclick=u.reopen.onclick=u.open.onclick=()=>post('open')
+u.choose.onclick=()=>post('open',{kind:'dicom'})
+u.reopen.onclick=()=>post('open',{kind:'model'})
+u.open.onclick=()=>post('open')
 u.save.onclick=()=>{
  if(!ready||reading||archived)return
  post('save',{points})

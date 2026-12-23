@@ -18,6 +18,11 @@ try{
   window.webkit={messageHandlers:{desktop:{postMessage:r=>requests.push(r)}}}
  })
  await page.goto(pathToFileURL(resources+'/index.html').href)
+ await page.click('#choose')
+ await page.click('#reopen')
+ assert.deepEqual(await page.evaluate(()=>requests.splice(0)),[
+  {op:'open',kind:'dicom'},{op:'open',kind:'model'}
+ ])
  for(const file of files){
   const input=[{op:'open',path:resolve(file)},{op:'slice',z:0,seq:1}].map(r=>JSON.stringify(r)).join('\n')+'\n'
   const output=execFileSync(resources+'/python/bin/python3.12',['-I','-B','-u',resources+'/engine.py'],

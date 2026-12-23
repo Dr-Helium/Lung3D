@@ -317,7 +317,7 @@ export function createViewer(u,{onPick,onSnapshot,onTarget}){
   if(regions)model.add(regions)
   anatomy=anatomyControls(T,u,regions,()=>{drawSection();draw()},locked)
   if(anatomy){
-   u.scopeNote.textContent=lobar?'按末梢估算归属，沿原树保留主干。':'无分支追踪数据，请用原 ZIP 重新重建。'
+   u.scopeNote.textContent=lobar?'按末梢估算归属，沿原树保留主干。':'无分支追踪数据，请用原始 DICOM 重新重建。'
    for(const {mesh,lobe,seg} of anatomy.rows){
     if(seg)continue
     const b=document.createElement('button')

@@ -3,6 +3,8 @@ import WebKit
 import UniformTypeIdentifiers
 
 final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKNavigationDelegate {
+    private var checkingUpdates = false
+    private var manualCheck = false
     var window: NSWindow!
     var web: WKWebView!
     var worker: Process!
@@ -89,6 +91,78 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScript
         }
     }
 
+    @objc private func openProject(_ sender: Any?) {
+        NSWorkspace.shared.open(Updates.project)
+    }
+
+    @objc private func checkForUpdates(_ sender: NSMenuItem) {
+        checkUpdates(manual: true)
+    }
+
+    private func checkUpdates(manual: Bool) {
+        if manual { manualCheck = true }
+        guard !checkingUpdates else { return }
+        checkingUpdates = true
+        Task { @MainActor in
+            defer {
+                checkingUpdates = false
+                manualCheck = false
+            }
+            if !manual {
+                let claimed = await Task.detached(priority: .utility) {
+                    let directory = URL.applicationSupportDirectory
+                        .appendingPathComponent(Bundle.main.bundleIdentifier!)
+                    return (try? Updates.claimDay(in: directory)) == true
+                }.value
+                if !claimed && !manualCheck { return }
+            }
+            let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as! String
+            let alert = NSAlert()
+            do {
+                if let version = try await Updates.check(current: current) {
+                    alert.messageText = "发现新版本 Lung3D \(version)"
+                    alert.informativeText = "当前版本为 \(current)。是否前往 GitHub 发布页下载更新？"
+                    alert.addButton(withTitle: "前往下载")
+                    alert.addButton(withTitle: "稍后").keyEquivalent = "\u{1b}"
+                    if await alert.beginSheetModal(for: window) == .alertFirstButtonReturn {
+                        NSWorkspace.shared.open(Updates.latest)
+                    }
+                    return
+                }
+                guard manualCheck else { return }
+                alert.messageText = "Lung3D 已是最新版本"
+                alert.informativeText = "当前版本为 \(current)。"
+            } catch {
+                guard manualCheck else { return }
+                alert.messageText = "暂时无法检查更新"
+                alert.informativeText = "无法获取 GitHub 上的版本信息，请检查网络连接或稍后重试。"
+            }
+            alert.addButton(withTitle: "好")
+            _ = await alert.beginSheetModal(for: window)
+        }
+    }
+
+    @objc private func showAbout(_ sender: Any?) {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        paragraph.lineSpacing = 3
+        let credits = NSAttributedString(
+            string: "在 Mac 上离线重建胸部 CT，对照查看肺血管、支气管、肺叶与肺段。\n\n仅供非商业研究，未经临床验证。\n请勿用于诊断、治疗或手术规划。",
+            attributes: [.paragraphStyle: paragraph, .font: NSFont.systemFont(ofSize: 12),
+                         .foregroundColor: NSColor.labelColor])
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if action.navigationType == .linkActivated {
+            decisionHandler(.cancel)
+            if action.request.url == Updates.project { openProject(nil) }
+            return
+        }
+        decisionHandler(.allow)
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         pageReady = true
         if let url = pendingModel {
@@ -106,7 +180,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScript
     }
 
     static func stem(for url: URL) -> String {
-        let name = url.deletingPathExtension().lastPathComponent
+        let name = (url.hasDirectoryPath ? url : url.deletingPathExtension()).lastPathComponent
         return name.isEmpty ? "Lung3D" : name
     }
     let root = Bundle.main.resourceURL!
@@ -114,10 +188,17 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScript
         let menu = NSMenu()
         let appItem = menu.addItem(withTitle: "Lung3D", action:nil, keyEquivalent:"")
         let items = NSMenu()
+        items.addItem(withTitle:"关于 Lung3D", action:#selector(showAbout(_:)), keyEquivalent:"").target = self
+        items.addItem(withTitle:"检查更新…", action:#selector(checkForUpdates(_:)), keyEquivalent:"").target = self
+        items.addItem(.separator())
         items.addItem(withTitle:"关闭窗口", action:#selector(NSWindow.performClose(_:)), keyEquivalent:"w")
         items.addItem(withTitle:"退出 Lung3D", action:#selector(NSApplication.terminate(_:)), keyEquivalent:"q")
         appItem.submenu = items
+        let help = NSMenu(title: "帮助")
+        help.addItem(withTitle:"Lung3D 帮助（GitHub）", action:#selector(openProject(_:)), keyEquivalent:"?").target = self
+        menu.addItem(withTitle:help.title, action:nil, keyEquivalent:"").submenu = help
         NSApp.mainMenu = menu
+        NSApp.helpMenu = help
         let config = WKWebViewConfiguration()
         config.userContentController.add(self,name:"desktop")
         web = WKWebView(frame:NSRect(x:0,y:0,width:1160,height:760),configuration:config)
@@ -135,6 +216,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScript
         start()
         let html = try! String(contentsOf:root.appendingPathComponent("index.html"),encoding:.utf8)
         web.loadHTMLString(html,baseURL:nil)
+        checkUpdates(manual: false)
     }
     func start() {
         let proc = Process(), output = Pipe()
@@ -204,7 +286,23 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScript
             let panel:NSSavePanel
             if op == "open" {
                 let picker = NSOpenPanel()
-                picker.allowedContentTypes = [.zip,UTType(filenameExtension:"lung3d")!]
+                let model = UTType(filenameExtension:"lung3d")!
+                let kind = request["kind"] as? String
+                let archives: [UTType] = [.zip, UTType(filenameExtension:"rar")!,
+                                          UTType(filenameExtension:"7z")!]
+                picker.canChooseDirectories = kind != "model"
+                picker.canChooseFiles = true
+                switch kind {
+                case "dicom":
+                    picker.title = "选择 DICOM 压缩包或文件夹"
+                    picker.message = "支持 ZIP、RAR、7Z，或直接选择包含 CT 影像的文件夹。"
+                    picker.allowedContentTypes = archives
+                case "model":
+                    picker.title = "打开重建模型"
+                    picker.allowedContentTypes = [model]
+                default:
+                    picker.allowedContentTypes = archives + [model]
+                }
                 panel = picker
             } else {
                 panel = modelSavePanel()

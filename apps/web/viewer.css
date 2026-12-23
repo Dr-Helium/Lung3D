@@ -1,5 +1,7 @@
-#save,#upload,#build,#reopen,#win{display:none!important}
-#home{padding:24px}
+#save,#upload,#build,#home .scans,#win{display:none!important}
+#home{padding:12px}
+#home .models{border:0;--accent:var(--a)}
+#home svg{width:min(180px,28dvh)}
 #home p{max-width:360px;margin:0 auto 12px}
 article{max-width:92vw}
 body{height:100dvh}
