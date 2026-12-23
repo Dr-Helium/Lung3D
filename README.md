@@ -1,5 +1,9 @@
 # Lung3D 0.5.0
 
+**仅限非商业使用。** 本项目原创代码和文档允许非商业使用、修改与分发，商业用途须另行取得书面授权。详见[非商业使用许可协议](LICENSE)。第三方依赖、模型权重和数据按各自许可处理。
+
+仓库提供源码，不含模型权重、病例或 macOS 安装包。请勿在 Issue 或讨论中上传患者影像、模型包或身份信息。
+
 Apple Silicon Mac 本地研究原型。双击 Lung3D.app，无需浏览器或网络。应用内含 Python 3.12 和 Dataset117、Dataset291 权重，约 1.46 GiB。当前是本机开发构建，未做分发签名和公证。
 
 Mac 版采用 PyTorch MPS 和原始 FP32 权重，保留 CPU 回退。历史测试见 [ONNX](docs/experiments/onnx.md)、[原生 Core ML](docs/experiments/coreml.md) 和 [混合精度](docs/experiments/mixed.md)。
