@@ -1,23 +1,33 @@
-# Lung3D 5.0.1（源码版）
+# Lung3D 0.5.1
 
-**[下载 Lung3D 0.5.0 for Mac（DMG，582 MB）](https://github.com/Dr-Helium/Lung3D/releases/download/v0.5.0/Lung3D-macOS-arm64.dmg)** · [发布说明与 SHA-256 校验值](https://github.com/Dr-Helium/Lung3D/releases/tag/v0.5.0)
+**[下载 Lung3D 0.5.1 for Mac（DMG，582 MB）](https://github.com/Dr-Helium/Lung3D/releases/download/v0.5.1/Lung3D-macOS-arm64.dmg)** · [发布说明与 SHA-256 校验值](https://github.com/Dr-Helium/Lung3D/releases/tag/v0.5.1)
 
 适用于 **Apple Silicon（M 系列）Mac，macOS 14 或更新版本**。安装包内含 Python 和模型权重，安装后可离线重建胸部 CT、浏览三维模型。仅供非商业研究，未经临床验证。
 
 ## 安装与首次打开
 
 1. 打开下载的 DMG，将 **Lung3D** 拖到 **Applications（应用程序）**。复制完成后推出磁盘映像。
-2. 在「应用程序」中双击 **Lung3D**。如果正常启动，就可以打开 DICOM ZIP 或 `.lung3d` 模型了。
+2. 在「应用程序」中双击 **Lung3D**。如果正常启动，就可以打开 DICOM 文件夹、ZIP、RAR、7Z 压缩包或 `.lung3d` 模型了。
 3. 如果 macOS 提示无法验证开发者或无法检查恶意软件，先点「取消」。本版没有 Apple Developer ID 证书，未经 Apple 公证。确认下载来源可信、文件校验值与发布页一致后，再继续。
 4. 打开 **苹果菜单 → 系统设置 → 隐私与安全性**，向下滚动到「安全性」，找到 Lung3D，点 **「仍要打开」**。按提示验证身份，再点「打开」。
 
 没看到「仍要打开」？请从「应用程序」再次双击 Lung3D，然后返回设置查看。若系统明确提示含有恶意软件、文件损坏或校验值不符，请停止安装。详见 [Apple 官方说明](https://support.apple.com/zh-cn/102445)。
 
-## 检查更新
+如需核对安装包，在终端运行 `shasum -a 256 ~/Downloads/Lung3D-macOS-arm64.dmg`。0.5.1 的 SHA-256 为 `7c667ea0a1f229025ad940a1b7aed08f0f66883ca08eecf9dbe1e0e0f9fb2d64`。
 
-从当前源码构建的 Mac 版每天首次启动时会在后台向 GitHub 查询最新正式版。检查只请求公开的版本信息，不发送病例、文件名或影像。断网时仍可正常使用。
+## 0.5.1 更新说明
 
-也可以随时选择「Lung3D → 检查更新…」。发现新版后，点击「前往下载」会在默认浏览器打开[最新发布页](https://github.com/Dr-Helium/Lung3D/releases/latest)，由你选择是否下载安装。已发布的 0.5.0 安装包尚未包含此功能。
+- 首页分为「从胸部 CT 开始重建」和「浏览已有重建模型」两个入口。
+- 新增 DICOM 文件夹、RAR 和 7Z 导入，保留 ZIP 支持。选择文件夹后会自动检索子目录。
+- 新增「检查更新…」「帮助」和「关于 Lung3D」。点击顶部的 GitHub 项目名可在浏览器中打开使用说明。
+
+**从 0.5.0 升级时**，请先保存工作并退出 Lung3D，再下载上方 DMG，将新版拖入「应用程序」并替换旧版。已有的 `.lung3d` 模型可直接打开。
+
+### 检查更新
+
+从 0.5.1 起，Mac 版每天首次启动时会在后台向 GitHub 查询最新正式版。检查只请求公开的版本信息，不发送病例、文件名或影像。断网时仍可正常使用。
+
+也可以随时选择「Lung3D → 检查更新…」。发现新版后，点击「前往下载」会在默认浏览器打开[最新发布页](https://github.com/Dr-Helium/Lung3D/releases/latest)，由你选择是否下载安装。
 
 ## 三维重建界面
 
@@ -63,7 +73,7 @@ Mac 版采用 PyTorch MPS 和原始 FP32 权重，保留 CPU 回退。历史测�
 
 ## 桌面版使用
 
-1. 点击「选择压缩包或文件夹」，打开包含 DICOM 影像的 ZIP、RAR、7Z 或文件夹。文件夹会递归检索子目录，跳过隐藏项和符号链接，影像文件无需扩展名。当前源码版支持这些入口，已发布的 0.5.0 安装包仅支持 ZIP。
+1. 点击「选择压缩包或文件夹」，打开包含 DICOM 影像的 ZIP、RAR、7Z 或文件夹。文件夹会递归检索子目录，跳过隐藏项和符号链接，影像文件无需扩展名。
 
    RAR 和 7Z 通过 macOS 自带的 libarchive 逐项读取，无需安装解压软件。加密、分卷或系统无法解码的压缩包请先解压，再选择文件夹。仅打开可信来源。每次最多检索 20,000 个条目，文件总大小按解压后计算，最多 8 GiB。单个文件超过 32 MB 时跳过。
 

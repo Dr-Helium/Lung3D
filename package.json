@@ -1,6 +1,6 @@
 {
   "name": "lung3d",
-  "version": "5.0.1",
+  "version": "0.5.1",
   "private": true,
   "scripts": {
     "build:web": "node apps/web/build.mjs",
