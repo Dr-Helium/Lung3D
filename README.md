@@ -1,10 +1,23 @@
 # Lung3D 0.5.0
 
+**[下载 Lung3D 0.5.0 for Mac（DMG，582 MB）](https://github.com/bonebone/Lung3D/releases/download/v0.5.0/Lung3D-macOS-arm64.dmg)** · [发布说明与 SHA-256 校验值](https://github.com/bonebone/Lung3D/releases/tag/v0.5.0)
+
+适用于 **Apple Silicon（M 系列）Mac，macOS 14 或更新版本**。安装包内含 Python 和模型权重，安装后可离线重建胸部 CT、浏览三维模型。仅供非商业研究，未经临床验证。
+
+## 安装与首次打开
+
+1. 打开下载的 DMG，将 **Lung3D** 拖到 **Applications（应用程序）**。复制完成后推出磁盘映像。
+2. 在「应用程序」中双击 **Lung3D**。如果正常启动，就可以打开 DICOM ZIP 或 `.lung3d` 模型了。
+3. 如果 macOS 提示无法验证开发者或无法检查恶意软件，先点「取消」。本版没有 Apple Developer ID 证书，未经 Apple 公证。确认下载来源可信、文件校验值与发布页一致后，再继续。
+4. 打开 **苹果菜单 → 系统设置 → 隐私与安全性**，向下滚动到「安全性」，找到 Lung3D，点 **「仍要打开」**。按提示验证身份，再点「打开」。
+
+没看到「仍要打开」？请从「应用程序」再次双击 Lung3D，然后返回设置查看。若系统明确提示含有恶意软件、文件损坏或校验值不符，请停止安装。详见 [Apple 官方说明](https://support.apple.com/zh-cn/102445)。
+
+## 使用许可与隐私
+
 **仅限非商业使用。** 本项目原创代码和文档允许非商业使用、修改与分发，商业用途须另行取得书面授权。详见[非商业使用许可协议](LICENSE)。第三方依赖、模型权重和数据按各自许可处理。
 
-仓库提供源码，不含模型权重、病例或 macOS 安装包。请勿在 Issue 或讨论中上传患者影像、模型包或身份信息。
-
-Apple Silicon Mac 本地研究原型。双击 Lung3D.app，无需浏览器或网络。应用内含 Python 3.12 和 Dataset117、Dataset291 权重，约 1.46 GiB。当前是本机开发构建，未做分发签名和公证。
+源码仓库不含模型权重或病例。请勿在 Issue 或讨论中上传患者影像、模型包或身份信息。
 
 Mac 版采用 PyTorch MPS 和原始 FP32 权重，保留 CPU 回退。历史测试见 [ONNX](docs/experiments/onnx.md)、[原生 Core ML](docs/experiments/coreml.md) 和 [混合精度](docs/experiments/mixed.md)。
 
