@@ -125,7 +125,17 @@ Dataset291 fold 0 分割肺叶。肺段沿用旧 demo 的 18 区命名与配色�
 
 目录分工、平台边界与新增文件规则见 [AGENTS.md](AGENTS.md)。当前桌面版仅提供 Apple Silicon Mac 构建。已构建的应用位于 `dist/macos/Lung3D.app`，本机示例放在 `local/samples/`。
 
-在仓库根目录运行以下命令。全新检出先用 `npm ci` 安装前端依赖。若已有指向其他工程的 `node_modules` 符号链接，先确认依赖来源，避免改动共享环境。
+以下命令从仓库根目录执行。Web 构建只需要 Node.js 和 npm。首次安装时运行 `npm ci`，依赖应安装在本项目的 `node_modules/` 中。
+
+Mac 构建还需要 Swift 工具链、rsync、uv 和 Apple Silicon 版 CPython 3.12。在项目内创建专用环境。以下命令使用 uv 管理的 Python，`uv pip sync` 会移除该环境中未列出的包。
+
+```sh
+uv python install 3.12
+uv venv --managed-python --python 3.12 local/.venv
+uv pip sync --python local/.venv/bin/python scripts/macos/requirements.txt
+```
+
+将可信来源的两套 nnU-Net 原始模型目录放入 `models/source/`，目录名分别以 `Dataset117_` 和 `Dataset291_` 开头。每套目录下应有唯一的 `plans.json`，同级包含 `dataset.json` 和 `fold_0/checkpoint_final.pth`。构建脚本从虚拟环境定位基础 Python，并复制打包所需的依赖。虚拟环境、权重和本地病例均不提交到 Git。
 
 ```sh
 npm run build:macos
@@ -136,11 +146,11 @@ npm run test:viewer -- local/samples/*.lung3d
 npm run test:web -- local/samples/*.lung3d
 # 可选，使用 Python 3 对比两个读取器的元数据、网格和每张 CT
 npm run test:format -- local/samples/*.lung3d
-# 可选，使用本机可信的胸部 CT 压缩包或文件夹 做完整推理与归档验证
+# 可选，使用本机可信的胸部 CT 压缩包或文件夹做完整推理与归档验证
 npm test -- /path/to/ct.zip
 ```
 
-首次构建需要 Swift 工具链、rsync、Node.js、本机 `~/.local/share/uv/python/cpython-3.12-macos-aarch64-none/` 和旧 demo 的 Python 依赖与权重。默认 demo 目录为 `$HOME/Documents/CodexWorkplace/lung0136`，可用 `DEMO=/绝对路径 npm run build:macos` 指定。目录下应包含 `.venv/bin/python`、`.venv/lib/python3.12/site-packages/`、`raw/weights/Dataset117*` 和 `raw/weights/Dataset291*`。只使用可信来源。增量构建会复用 App 内已有运行时及权重。更新依赖或模型时运行 `REBUILD_RUNTIME=1 npm run build:macos`，旧运行时移至 `local/previous-runtime.*` 以便回退，仍占用本机磁盘。
+增量构建会复用 App 内已有运行时及权重。更新依赖或模型时运行 `REBUILD_RUNTIME=1 npm run build:macos`，旧运行时移至 `local/previous-runtime.*` 以便回退，仍占用本机磁盘。
 
 构建阶段由 [export.py](scripts/models/export.py) 解析两个 nnU-Net 配置，逐张量验证并只打包推理所需的 `network.pt` 和 `inference.json`。推理按原顺序累加 FP32 分数，沿 z 轴保留一个图块深度，完成的层立即转成标签。显卡初始化或计算失败时尝试 CPU。
 

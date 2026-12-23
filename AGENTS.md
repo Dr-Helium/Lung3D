@@ -18,7 +18,7 @@ Mac 构建沿用 PyTorch MPS、原始 FP32 权重及 CPU 回退。历史方案�
 | `engine/lung3d/` | `engine.py` 负责消息与任务调度。`dicom_source.py` 读取 ZIP、RAR、7Z 和文件夹，`dicom_io.py` 筛选序列并读取 CT，`archive_io.py` 读写模型包，`lesions.py` 处理结节，`geometry.py` 提取表面，`tubes.py` 处理管道树及单叶分支回溯，`regions.py` 处理肺叶肺段。 |
 | `engine/lung3d/inference/` | `__init__.py` 处理重采样和归一化，`sliding_window.py` 沿 z 轴滚动融合，`pytorch.py` 执行单个图块的推理。后端需返回可写的独立 FP32 分数，融合时原地乘权重。 |
 | `scripts/models/export.py` | 仅在构建时从可信训练文件导出推理配置及权重，逐张量验证。 |
-| `scripts/macos/` | 运行环境复制和图标生成。Swift 图标工具随脚本放置。 |
+| `scripts/macos/` | `requirements.txt` 固定构建依赖，`runtime.sh` 从 `local/.venv/` 和 `models/source/` 打包 Python 与权重。另含图标生成脚本。Swift 图标工具随脚本放置。 |
 | `tests/viewer/` | 宿主消息单元测试及离线 Chrome 模型回放。 |
 | `tests/engine/` | 引擎单元测试，文件名使用 `test_*.py`。 |
 | `tests/integration/` | `smoke.py` 和 `verify.py` 依次运行真实推理及归档检查。统一入口为 `scripts/test.sh`。 |
@@ -38,7 +38,7 @@ Mac 构建沿用 PyTorch MPS、原始 FP32 权重及 CPU 回退。历史方案�
 
 ## 修改后怎么验证
 
-从仓库根目录执行。首次构建依赖见 README。
+从仓库根目录执行。首次构建按 README 运行 `npm ci`，用 uv 创建 `local/.venv/` 并同步依赖，将 Dataset117 和 Dataset291 原始权重放入 `models/source/`。
 
 1. `npm run build:macos` 调用 `bash apps/macos/build.sh`。esbuild 将工作区入口打包进 HTML。构建脚本将引擎的 .py 文件按目录复制到 `Contents/Resources/`。修改运行时依赖或模型后执行 `REBUILD_RUNTIME=1 npm run build:macos`。
 2. `npm test` 先测试归档读取和两种宿主的模拟消息，再调用 `bash scripts/test.sh`，使用 App 内 Python 运行源码测试。测试通过不代表 App 已包含新增模块。
