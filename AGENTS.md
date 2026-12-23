@@ -1,0 +1,54 @@
+# Lung3D 目录规范
+
+本文件适用于整个仓库。先读 [README.md](README.md) 了解使用流程、构建前提和模型包约定。当前可运行 Apple Silicon macOS 桌面版和静态 Web 查看器。Windows 原生宿主、在线分享服务尚未实现。
+
+Mac 构建沿用 PyTorch MPS、原始 FP32 权重及 CPU 回退。历史方案报告归档在 `docs/experiments/`。构建和测试不依赖本地实验目录。
+
+## 现有代码放在哪里
+
+| 路径 | 职责与入口 |
+| --- | --- |
+| `apps/macos/` | macOS 宿主。入口 `Sources/main.swift`，应用配置 `Resources/Info.plist`，打包入口 `build.sh`。 |
+| `apps/web/` | 浏览器入口 `main.js`、响应式覆盖样式 `viewer.css`、单文件构建 `build.mjs`。产物为 `dist/web/index.html`。 |
+| `packages/format/javascript/` | `archive.mjs` 提供 `openArchive(file)`，返回模型数据 `payload` 和按层读取 JPEG 的 `slice(z)`。`zip.mjs` 管目录索引、解压和 CRC 校验。 |
+| `tests/format/` | 合成归档测试及与 Python zipfile 的逐文件比对。 |
+| `packages/workbench/` | 共用工作区，桌面入口为 `src/desktop.js`。页面和样式在 `index.html`，交互、阅片、重建控制和浏览布局在 `src/ui.js`。 |
+| `packages/bridge/src/desktop.mjs` | `connectDesktop` 负责 WKWebView 和 WebView2 的消息收发。Windows 端仅实现了前端适配。 |
+| `packages/viewer/src/` | `viewer.js` 负责 GLB 加载、三维场景、选点、图层、剖切、截线及截图。`anatomy.js` 管肺叶肺段，`lobe.mjs` 关联全肺与单叶管道网格，`depth.js` 管深度渲染，`lesion.js` 管结节表面。 |
+| `engine/lung3d/` | `engine.py` 负责消息与任务调度。`dicom_io.py` 读取 CT，`archive_io.py` 读写模型包，`lesions.py` 处理结节，`geometry.py` 提取表面，`tubes.py` 处理管道树及单叶分支回溯，`regions.py` 处理肺叶肺段。 |
+| `engine/lung3d/inference/` | `__init__.py` 处理重采样和归一化，`sliding_window.py` 沿 z 轴滚动融合，`pytorch.py` 执行单个图块的推理。后端需返回可写的独立 FP32 分数，融合时原地乘权重。 |
+| `scripts/models/export.py` | 仅在构建时从可信训练文件导出推理配置及权重，逐张量验证。 |
+| `scripts/macos/` | 运行环境复制和图标生成。Swift 图标工具随脚本放置。 |
+| `tests/viewer/` | 宿主消息单元测试及离线 Chrome 模型回放。 |
+| `tests/engine/` | 引擎单元测试，文件名使用 `test_*.py`。 |
+| `tests/integration/` | `smoke.py` 和 `verify.py` 依次运行真实推理及归档检查。统一入口为 `scripts/test.sh`。 |
+| `local/samples/` | 本机示例、截图和病例。旧目录名为「本地示例」。 |
+| `dist/macos/Lung3D.app` | 构建产物。修改源码后重新构建，避免直接编辑包内副本。 |
+
+## 新功能的归属
+
+- 根目录保留项目说明、Agent 规范、依赖清单、锁文件及仓库级配置。实现、脚本、测试和构建产物各归其位。
+- Windows 入口放在 `apps/windows/`。Web 查看器面向已有模型，浏览路径应独立于 Python 推理和本地桌面接口。服务部署文件放在 `deploy/`。
+- 三端共享的显示功能放在 `packages/viewer/`，两个桌面端共用的重建操作放在 `packages/workbench/`。从工作区提取可复用逻辑，避免按平台复制整套界面。
+- 宿主 API 只在 `packages/bridge/` 使用。工作区通过 `post(op, args)` 发送请求。macOS 直接调用 `opening`、`saving`、`receive`。WebView2 约定用对象消息，`event` 为 `opening` 或 `saving` 时触发相应回调，其余响应交给 `receive`。
+- 每套查看器控件创建一个 `createViewer` 实例。通过 `onPick` 返回体素坐标，通过 `onSnapshot` 返回 PNG 的 base64。切换病例调用 `clear()`，CT 图片解码完成后调用 `setSlice(index)`。查看器不直接访问桌面宿主。
+- 桌面版由 Python 读写 .lung3d，Web 版由 JavaScript 只读。新增格式定义与实现放在 `packages/format/`，兼容性测试放在 `tests/format/`。保留旧版归档回读能力，注意缺少可选 GLB 的情况。
+- 新推理后端放在 `engine/lung3d/inference/`。模型清单放在 `models/`，本地权重放在已忽略的 `models/source/`、`models/onnx/` 或 `models/coreml/`。
+- 按需创建以上规划目录。扩展文档放在 `docs/`，共用静态资源放在 `assets/`。调整目录、入口或命令时同步更新本文件与 README。
+
+## 修改后怎么验证
+
+从仓库根目录执行。首次构建依赖见 README。
+
+1. `npm run build:macos` 调用 `bash apps/macos/build.sh`。esbuild 将工作区入口打包进 HTML。构建脚本将引擎的 .py 文件按目录复制到 `Contents/Resources/`。修改运行时依赖或模型后执行 `REBUILD_RUNTIME=1 npm run build:macos`。
+2. `npm test` 先测试归档读取和两种宿主的模拟消息，再调用 `bash scripts/test.sh`，使用 App 内 Python 运行源码测试。测试通过不代表 App 已包含新增模块。
+3. `npm run test:viewer -- local/samples/*.lung3d` 在本机 Chrome 离线回放已构建页面，使用真实 Python 子进程输出和模拟宿主。只传可信模型。
+4. 改动推理或归档时，可用 `npm test -- /path/to/ct.zip` 做完整验证。用 `LUNG_REFERENCE="$PWD/local/reference.json"` 指定本地对照文件，首次生成，之后核对两份标签与三份网格。改动宿主或界面时，用构建后的 App 验证相关交互与旧包回读。
+
+宿主通过标准输入输出与 Python 子进程逐行交换 JSON。保持标准输出仅用于协议事件，调试日志写入标准错误。前端事件入口为 `receive`，图像与 GLB 通过 base64 传递。
+
+5. `npm run build:web` 构建独立页面。分别用 `npm run test:web -- local/samples/*.lung3d` 和 `npm run test:format -- local/samples/*.lung3d` 检查离线浏览与逐文件一致性。
+
+## 本地数据
+
+`local/` 与 `dist/` 均不入 Git。病例、模型包、含影像的截图和运行环境留在本机。提交前检查 `git status --short`，测试夹具优先使用合成数据。不要把真实影像放入 Web 静态资源或构建包。

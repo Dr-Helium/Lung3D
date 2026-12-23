@@ -1,0 +1,162 @@
+import base64, io, json, os, sys, traceback
+from pathlib import Path
+from threading import Lock, Thread
+import numpy as np
+from PIL import Image
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import archive_io
+import dicom_io
+import geometry as surfaces
+import inference
+from archive_io import jpeg
+from dicom_io import import_grid
+from lesions import segment, refine
+
+root = Path(os.environ.get("LUNG_RUNTIME", Path(__file__).parent))
+
+
+output_lock = Lock()
+
+
+def send(**event):
+    line = json.dumps(event, ensure_ascii=False)
+    with output_lock:
+        print(line, file=sys.__stdout__, flush=True)
+
+
+def progress(p, stage):
+    send(percent=int(p), stage=stage)
+
+
+def scan(path):
+    return dicom_io.scan(path, progress)
+
+
+def read(path, group):
+    return dicom_io.read(path, group, progress)
+
+
+def geometry(labels, spacing):
+    return surfaces.geometry(labels, spacing, progress)
+
+
+def package(meta, v, points, mesh, original=None, anatomy=None, lobar=None):
+    return archive_io.package(meta, v, points, mesh, original, anatomy, lobar, progress=progress)
+
+
+def predict(v, spacing, task=117):
+    return inference.predict(v, spacing, task, root, progress)
+
+
+def predict_lobes(v, spacing):
+    return predict(v, spacing, task=291)
+
+
+def encode(data):
+    return base64.b64encode(data).decode()
+
+
+def run():
+    sys.stdout = sys.stderr
+    v = data = archive = mesh = labels = original = anatomy = lobar = None
+    job = None
+
+    def reconstruct():
+        nonlocal labels, mesh, data, original, anatomy, lobar
+        try:
+            if mesh is None:
+                labels = predict(v, meta["spacing"])
+                try:
+                    lobes = predict_lobes(v, meta["spacing"])
+                except Exception:
+                    traceback.print_exc()
+                    lobes = None
+                terminals = {}
+                surface = geometry(labels, meta["spacing"])
+                try:
+                    from tubes import schematic, lobar_meshes
+                    branches = {}
+                    mesh = schematic(labels, meta["spacing"], progress, terminals, branches)
+                    original = surface
+                except Exception:
+                    # A missing or degenerate skeleton must not block surface review.
+                    traceback.print_exc()
+                    mesh = surface
+                if lobes is not None:
+                    try:
+                        from regions import regions
+                        anatomy = regions(lobes, meta["spacing"], terminals, progress)
+                    except Exception:
+                        traceback.print_exc()
+                    if anatomy and original:
+                        try:
+                            lobar = lobar_meshes(branches, lobes, meta["spacing"], progress)
+                        except Exception:
+                            traceback.print_exc()
+                    del lobes
+            data = package(meta, v, [], mesh, original, anatomy, lobar)
+            send(model=encode(mesh), original=encode(original) if original else None, regions=encode(anatomy) if anatomy else None, lobar=encode(lobar) if lobar else None, size=len(data))
+        except Exception as err:
+            traceback.print_exc()
+            send(buildError=str(err)[:180] or "重建失败，请重试")
+
+    for line in sys.stdin:
+        try:
+            req = json.loads(line)
+            op = req["op"]
+            # The source volume is read-only while the worker runs.
+            if job is not None and op != "slice":
+                job.join()
+                job = None
+            if op == "open":
+                path = req["path"]
+                v = data = archive = mesh = labels = original = anatomy = lobar = None
+                if path.lower().endswith(".lung3d"):
+                    data, archive, meta, mesh, original, anatomy, lobar = archive_io.open_model(path)
+                    send(meta=meta, model=encode(mesh), original=encode(original) if original else None, regions=encode(anatomy) if anatomy else None, lobar=encode(lobar) if lobar else None, size=len(data))
+                else:
+                    groups = scan(path)
+                    send(groups=[g[0] for g in groups])
+            elif op == "select":
+                meta = groups[req["index"]][0]
+                v = read(path, groups[req["index"]])
+                send(meta=meta)
+            elif op == "slice":
+                z = req["z"]
+                img = (
+                    archive.read(f"ct/{z}.jpg")
+                    if archive
+                    else jpeg(v[z], *req["window"], quality=97)
+                )
+                vessels = None
+                if req.get("vessels") and labels is not None:
+                    overlay = np.zeros((*labels[z].shape, 4), np.uint8)
+                    overlay[labels[z] == 3] = [55, 127, 250, 145]
+                    overlay[labels[z] == 4] = [250, 81, 93, 145]
+                    buf = io.BytesIO()
+                    Image.fromarray(overlay).save(buf, "PNG", compress_level=1)
+                    vessels = encode(buf.getvalue())
+                send(image=encode(img), seq=req["seq"], vessels=vessels)
+            elif op == "segment":
+                if mesh is None or labels is None:
+                    raise ValueError("请先重建血管和气道")
+                point = segment(v, meta["spacing"], req["seed"])
+                send(lesion=refine(point, labels))
+            elif op == "build":
+                job = Thread(target=reconstruct, name="reconstruction")
+                job.start()
+            elif op == "save":
+                if archive is not None:
+                    raise ValueError("已打开的模型包仅供查看")
+                archive_io.save_model(req["path"], data, meta, req["points"], anatomy)
+                send(saved=True)
+        except Exception as err:
+            traceback.print_exc()
+            send(error=str(err)[:180] or "处理失败，请检查文件")
+
+
+if __name__ == "__main__":
+    run()

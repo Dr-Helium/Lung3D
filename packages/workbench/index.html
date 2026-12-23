@@ -1,0 +1,205 @@
+<!doctype html><html lang="zh"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src data: blob:">
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#edf5fa;background:#101720;font:14px -apple-system,BlinkMacSystemFont,sans-serif;user-select:none;display:flex;flex-direction:column;height:100vh;--line:1px solid #293541;--a:#63e0d3;--dim:#97a9ba}
+header,nav,.row{display:flex;align-items:center;gap:12px}
+header{padding:0 22px;height:64px;border-bottom:var(--line)}
+header strong{font-size:21px;letter-spacing:-.7px}
+small,.dim{color:var(--dim);font-size:13px}
+.push{margin-left:auto}
+button,select{font:inherit;color:inherit;background:#21303e;border:1px solid #374858;border-radius:7px;padding:9px 15px;cursor:pointer}
+button:hover{filter:brightness(1.25)}
+button:disabled{opacity:.42;cursor:default}
+.primary{background:var(--a);color:#082c30;font-weight:600;border:0;padding:12px 22px}
+[hidden]{display:none!important}
+main{flex:1;min-height:0;display:flex}
+#home{margin:auto;text-align:center;max-width:560px}
+#home svg{width:164px;filter:drop-shadow(0 0 30px #36c5cc35)}
+h1{font-size:30px;letter-spacing:-1px;margin:18px 0 12px}
+p{line-height:1.7;color:var(--dim)}
+#home button{margin:18px 5px 0}
+#home .primary{font-size:16px;padding:14px 38px}
+#desk{flex:1;display:flex;min-width:0}
+section{flex:1;display:flex;flex-direction:column;min-width:0;background:#05090e}
+nav{height:52px;padding:0 15px;background:#141e29;border-bottom:var(--line)}
+nav button,nav select{padding:6px 12px;font-size:13px}
+.on{color:var(--a);border-color:#3c817e;background:#153535}
+#views{display:flex;flex:1;min-height:0}
+#ct,#scene{flex:1;position:relative;min-width:0;overflow:hidden}
+#scene{background:#fff;border-left:var(--line)}
+#scene canvas{display:block}
+#frame{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);cursor:crosshair}
+#img{width:100%;height:100%;display:block;pointer-events:none}
+.mark{color:#ffcd59;position:absolute;border:2px solid;border-radius:50%;width:19px;height:19px;transform:translate(-50%,-50%);box-shadow:0 0 2px black;pointer-events:none}
+.mark b{position:absolute;left:20px;top:-7px;text-shadow:0 1px 3px black}
+.orient{position:absolute;top:49%;color:#8eacbd;pointer-events:none}
+#scroll{height:52px;padding:0 20px;font-variant-numeric:tabular-nums}
+input{accent-color:var(--a)}
+#slider{flex:1;direction:rtl}
+aside{border-left:var(--line);padding:22px 18px;width:254px;display:flex;flex-direction:column;gap:16px}
+h3{margin:0;font-size:15px}
+#list{overflow:auto;flex:1}
+#list .row{margin-bottom:6px;gap:4px}
+#list .targetCard{flex:1;min-width:0;padding:5px 9px;background:#21303e;border:1px solid #374858;border-radius:7px}
+.targetCard button,#targetName{display:block;width:100%;text-align:left;border:0;padding:0 2px;background:none;white-space:nowrap;font:inherit;line-height:22px;color:inherit}
+.targetCard button{overflow:hidden;text-overflow:ellipsis}
+.targetCard .rename{cursor:text}
+.targetCard .rename:hover{text-decoration:underline;text-underline-offset:3px}
+.targetCard .jump{font-size:12px;line-height:18px;color:var(--dim)}
+#targetName{background:#0a1119;border-radius:3px;user-select:text;outline:1px solid currentColor}
+#list .row>button{padding:8px 11px}
+#layers{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:9px 0;font-size:12px;border-block:var(--line)}
+label{display:flex;align-items:center;gap:8px}
+i{width:9px;height:9px;border-radius:50%;background:var(--a);display:inline-block}
+#notice{color:#ffce81;max-width:400px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#overlay{position:fixed;inset:0;background:#030911c9;display:grid;place-items:center;z-index:3}
+article{width:430px;background:#182431;padding:26px;border:var(--line);border-radius:14px}
+progress{width:100%;accent-color:var(--a);margin:20px 0}
+#choices button{width:100%;margin-top:10px}
+#choices{max-height:55vh;overflow:auto}
+#sectionMap,#vesselMask,#outline{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#adjust{display:grid;gap:6px;font-size:13px}
+#adjust input{min-width:0;width:80px;flex:1}
+#adjust output{width:46px;text-align:right}
+#list{min-height:74px}
+aside{overflow:auto;gap:12px}
+#list .active{border-color:currentColor}
+#job{display:grid;gap:10px;border-block:var(--line);padding:18px 0}
+#job progress{margin:0;height:9px}
+#jobPercent{color:var(--a);font-variant-numeric:tabular-nums}
+#jobStage{line-height:1.6;min-height:42px}
+#frame{touch-action:none}
+#zoomTip{position:absolute;left:10px;bottom:8px;pointer-events:none;background:#101720d9;color:#c6dade;padding:4px 8px;border-radius:5px;font-size:12px}
+nav{white-space:nowrap}
+@media(max-width:960px){nav{gap:6px;padding:0 8px}nav button,nav select{padding:6px 8px}}
+#stageTools{position:absolute;inset:16px;pointer-events:none;color:#284257;font-size:12px}
+#stageTools button{pointer-events:auto;border:0;background:none;color:#344d62;padding:7px 10px;font-size:13px;white-space:nowrap}
+#stageTools button.on{background:#234157;color:white}
+#stageTools button:hover:not(.on){background:#dde8ef}
+#angles,#motion{display:flex;width:max-content;background:#f1f5f8;border:1px solid #dce5ec;padding:4px;border-radius:10px}
+#motion{position:absolute;bottom:0;right:0}
+#magnification{position:absolute;right:4px;top:10px}
+#scale{position:absolute;bottom:5px;left:0;text-align:center;line-height:22px;border-bottom:2px solid #55768d;white-space:nowrap}
+#directions{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);white-space:nowrap}
+#aim{position:absolute;pointer-events:none;width:20px;height:20px;border:1.5px solid #50ffde;box-shadow:0 0 0 1px #173636;border-radius:50%;transform:translate(-50%,-50%)}
+#scene{container-type:inline-size}
+@container(max-width:620px){#directions{display:none}#stageTools{inset:10px}#stageTools button{padding:6px}}
+@container(max-width:400px){#magnification{display:none}}
+@media(max-width:980px){header{padding:0 12px;gap:8px}header button{font-size:12px;padding:8px}#notice{max-width:135px}nav{gap:4px}}
+#controlStack{display:contents}
+#scope,#regionPanel,#targetLayers,#emptyTargets,#desk.reading :is(#meta,#adjust,#hint,#list,#upload){display:none}
+#desk.reading aside{width:clamp(324px,27vw,380px);padding:14px;overflow:hidden}
+#desk.reading #controlStack{display:flex;flex-direction:column;gap:9px;overflow:auto;overscroll-behavior:contain;font-size:13px;--label-width:clamp(154px,51%,170px)}
+#desk.reading #controlStack>*{flex:none}
+#desk.reading #scope{display:grid;gap:6px;order:-5}
+#sides,#lobes{display:flex;gap:4px}
+#lobes:empty,#lobes:empty+small{display:none}
+#scope button{flex:1;padding:6px 2px;font-size:13px}
+#scope small,#regionInfo{font-size:12px;line-height:1.5}
+button[aria-pressed=true]{color:var(--a);border-color:#3c817e;background:#153535}
+#desk.reading #layers,#desk.reading #targetLayers{display:grid;grid-template-columns:minmax(0,1fr);gap:5px}
+#desk.reading #layers{order:-4;font-size:13px}
+#desk.reading #targetLayers:empty{display:none}
+#desk.reading #targetLayers:empty+small{display:block}
+.layerLine{display:flex;align-items:center;gap:5px;min-width:0}
+.layerLine label{gap:5px}
+/* Reserve the same space before the track for every kind of layer. */
+#desk.reading:not(.ctOnly) .layerLine,.regionRow{
+ display:grid;align-items:center;gap:4px;min-width:0;
+ grid-template-columns:var(--prefix) calc(var(--label-width) - var(--prefix) - 4px) minmax(0,1fr) 36px
+}
+.layerLine{--prefix:36px}
+#layers .layerLine label{grid-column:1/3}
+.layerLine input[type=range],.regionRow input[type=range]{width:100%;min-width:0;margin:0}
+.layerLine output,.regionRow output{width:36px;text-align:right;color:var(--dim);font-variant-numeric:tabular-nums}
+.layerLine button,#regionPanel button{padding:4px 7px;font-size:12px}
+.layerLine .locate{color:#ffcb24;padding:4px 5px;min-width:0;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#desk:not(.reading) .layerLine>:not(label){display:none}
+#desk.reading #regionPanel{display:grid;gap:7px;border-block:var(--line);padding:10px 0;margin-top:2px}
+#regionTools{display:flex;gap:4px;margin-left:auto}
+#regionPanel h3{font-size:14px}
+.regionRow{--prefix:20px;height:31px;font-size:12px}
+.regionRow label{white-space:nowrap;gap:4px;min-width:0}
+.regionRow label input{margin:0}
+.regionRow label span{overflow:hidden;text-overflow:ellipsis}
+#regionPanel .fold{padding:3px;border:0;background:#203040}
+.segmentRows{background:#0b121a;border-radius:5px}
+.segmentRows label{grid-column:2}
+#addTip{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#103632ed;color:#95fff0;padding:7px 12px;border:1px solid #31756f;border-radius:7px;pointer-events:none;white-space:nowrap;font-size:13px}
+#desk.reading #addTip,#desk.hasTargets #addTip{display:none}
+#hint{line-height:1.6}
+#desk:not(.reading) #hint{order:-1}
+#desk:not(.reading) #meta{order:-2}
+#desk.reading #compare{font-size:12px}
+#count{color:#ffcb24}
+#desk.reading #resetView{display:none}
+#desk.reading.ctOnly #resetView{display:block}
+#desk.reading.ctOnly :is(#scope,#layers,#targetLayers .layerLine>:not(.locate)){display:none}
+#desk.reading.ctOnly .locate{max-width:100%;text-align:left;flex:1}
+#desk.reading.ctOnly #targetLayers{grid-template-columns:repeat(3,1fr)}
+#desk.reading:not(.ctOnly) #plane{margin-left:auto}
+#desk.reading #zoom{margin-left:0}
+#desk.reading.ctOnly #zoom{margin-left:auto}
+#desk.reading #controlStack>label{order:2}
+#desk.reading:has(#ct[hidden]) #controlStack>label{display:none}
+#desk.reading #regionPanel{order:1}
+#desk.reading #compare{order:0}
+</style>
+<header><svg width="32" viewBox="0 0 100 100"><g id="logo" stroke="#63e0d3" fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path fill="#163939" stroke-width="3" d="M39 21Q23 13 9 56T34 82Q45 79 44 60V33Q44 23 39 21ZM61 21Q77 13 91 56T66 82Q55 79 56 60V33Q56 23 61 21Z"/>
+<path stroke-width="5" d="M50 7V41L29 57L20 72M50 41L71 57L80 72"/>
+<path stroke-width="2" d="M29 57L30 37M29 57L15 58M26 63L35 71M71 57L70 37M71 57L85 58M74 63L65 71"/>
+</g></svg><strong>Lung3D</strong><small>肺部三维重建</small><span class="push" id="notice"></span><button id="browse" hidden>查看模型</button><button id="snapshot" hidden>保存视图 ↓</button><button id="open" hidden>打开文件…</button></header>
+<main>
+<div id="home"><svg viewBox="0 0 100 100"><use href="#logo"/></svg>
+<h1>从胸部 CT 开始重建</h1>
+<p>导入 DICOM 压缩包，重建肺动脉、肺静脉和支气管<br>重建完成后，在 CT 图上标记结节</p>
+<button class="primary" id="choose">选择 DICOM ZIP</button><button id="reopen">打开 .lung3d</button>
+</div>
+<div id="desk" hidden>
+<section>
+<nav><button id="axial">CT</button><button id="both">对照</button><button id="three">重建</button>
+<button id="plane" hidden>层面</button><button id="clip" hidden>剖切</button>
+<button class="push" id="zoom" title="放大选中结节或影像中心">局部放大</button><select id="win"><option>肺窗</option><option>纵隔窗</option></select><button id="resetView">复位</button></nav>
+<div id="views"><div id="ct"><div id="frame"><img id="img"><img id="vesselMask" hidden><canvas id="sectionMap" hidden></canvas><canvas id="outline"></canvas><div id="marks"></div><span id="aim" hidden></span></div><span id="addTip" role="status" hidden>点击 CT 图中的结节中心，添加三维结节</span><span id="zoomTip" hidden>2.5× · 拖动平移 · Esc 返回全图</span><b class="orient" style="left:12px">R</b><b class="orient" style="right:12px">L</b></div>
+<div id="scene"><div id="stageTools" hidden>
+<div id="angles"></div><span id="magnification"></span><span id="scale"></span>
+<span id="directions">拖动旋转　滚轮缩放　点击定位 CT</span>
+<div id="motion"><button id="spin">▷ 旋转</button><button id="homeView">↻ 复位</button></div>
+</div></div></div>
+<div class="row" id="scroll"><span id="counter"></span><input type="range" min="0" id="slider"><small>滚轮翻层</small></div>
+</section>
+<aside><div id="controlStack"><div id="meta" class="dim"></div>
+<div id="job" hidden>
+<div class="row"><h3>正在重建</h3><strong id="jobPercent" class="push">0%</strong></div>
+<progress max="100" id="jobBar" value="0"></progress>
+<small id="jobStage"></small>
+<button id="stopJob">取消重建并退出病例</button>
+</div>
+<h3>目标结节　<span id="count"></span></h3>
+<div id="list"></div><div id="targetLayers"></div><small id="emptyTargets">暂无结节标记</small>
+<div id="adjust" hidden>
+<label>搜索半径<input id="radius" type="range" min="3" max="35" value="12"><output id="rv"></output></label>
+<label>扩展程度<input id="grow" type="range" min="-5" max="5" value="0"><output id="gv"></output></label>
+</div>
+<label hidden title="根据模型包内的分割表面绘制截线"><input type="checkbox" id="sectionToggle">叠加血管与气道截线</label>
+<label hidden><input type="checkbox" id="vessels">CT 血管 · 蓝动脉 / 红静脉</label>
+<label><input type="checkbox" id="showEdges" checked>显示 CT 结节轮廓</label>
+<button id="compare" hidden></button>
+<div id="scope"><div id="sides" hidden title="按模型中心平面裁切，仅辅助观察"><button class="on">双侧</button><button>右半侧</button><button>左半侧</button></div>
+<div id="lobes"></div><small id="scopeNote"></small></div>
+<div id="layers" hidden></div>
+<div id="regionPanel" hidden>
+<div class="row"><h3>肺叶与肺段</h3><div id="regionTools"><button id="allL">五叶</button><button id="allS">全段</button><button id="noneR">隐藏</button></div></div>
+<small id="regionInfo"></small><div id="regionList"></div>
+</div>
+<small id="hint"></small>
+<button id="build" class="primary">开始重建</button>
+<button id="save" class="primary" hidden>保存模型包…</button>
+<button id="upload" hidden disabled>上传模型 · 暂未配置</button>
+</div>
+</aside></div>
+</main>
+<div id="overlay" hidden><article><h3 id="stage"></h3><div id="choices"></div><progress max="100" id="bar"></progress><p id="error"></p><button id="cancel">取消</button></article></div>
+<script>/*BUNDLE*/</script></html>
