@@ -3,11 +3,16 @@ import {readFile} from 'node:fs/promises'
 import {handler} from '../../api/lung.mjs'
 import {hashPassword} from '../../deploy/Lung3DShare/auth.mjs'
 import {memory} from './mock.mjs'
-import {index} from '../../deploy/Lung3DShare/library.mjs'
+import {catalog} from '../../deploy/Lung3DShare/sqlite.mjs'
+import {createClient} from '@libsql/client'
 import assert from 'node:assert/strict'
 const sample=await readFile(process.argv[2])
 const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']})
 const s=memory(),origin='https://share.test'
+const client=createClient({url:'file::memory:'})
+const db=catalog(client,'ab'.repeat(32))
+await db.init()
+s.catalog=db
 const api=handler({APP_ORIGIN:origin,ADMIN_USER:'test',ADMIN_HASH:await hashPassword('local-test'),SESSION_SECRET:'x'.repeat(40),UPLOAD_VERIFIED:'yes'},()=>s)
 const errors=[]
 async function pageFor(viewport){
@@ -45,15 +50,17 @@ try{
   await page.fill('[name=user]','test')
   await page.fill('[name=password]','local-test')
   await page.click('#login button')
+  await page.click('#test')
+  await page.waitForSelector('#status:text("Turso SQLite")')
   await page.click('#add')
   await page.setInputFiles('#file',{name:'demo.lung3d',mimeType:'application/octet-stream',buffer:sample})
-  await page.check('input[type=checkbox]')
+  assert.equal(await page.locator('#send input[type=checkbox]').count(),0)
   await page.click('#send .primary')
   await page.waitForSelector('#rows button:text("复制链接")')
   await page.setViewportSize(mobile)
   assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth))
   await page.screenshot({path:'local/share-admin.png'})
-  const token=s.records.get(index).value.items[0].token
+  const token=(await db.load()).items[0].token
   const guest=await pageFor(mobile)
   await guest.goto(origin+'/view.html#'+token)
   await guest.waitForSelector('#scene canvas')
@@ -78,4 +85,4 @@ try{
   await guest.waitForSelector('#home p:text("撤销")')
   assert.deepEqual(errors,[])
   console.log('Lung3DShare browser checks passed')
-}finally{await browser.close()}
+}finally{client.close();await browser.close()}

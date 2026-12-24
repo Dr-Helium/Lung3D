@@ -23,7 +23,7 @@ function summary(db){
     used:usage(db),limit,reserve:overhead}
 }
 async function load(store){
-  const data=await store.read(index)
+  const data=store.catalog?{value:await store.catalog.load(),etag:'sqlite'}:await store.read(index)
   if(!data?.etag||data.value?.version!==1||!Array.isArray(data.value.items)||
     !Number.isSafeInteger(data.value.revision)||data.value.items.some(r=>
       !/^[\w-]{32}$/.test(r.id)||!Number.isSafeInteger(r.size)||r.size<1||
@@ -55,30 +55,40 @@ async function cleanup(store,db){
     if(Date.now()>r.until)db.items.splice(db.items.indexOf(r),1)
   }
 }
+async function download(store,row){
+  if(row?.state!=='ready'||row.problem)fail(404,'模型不可用或分享链接已撤销')
+  return {name:row.name,url:await store.download(key(row))}
+}
 export async function library(store,{op,model,name,size,token},uploadEnabled=false){
   if(op==='share'&&!(typeof token==='string'&&/^[\w-]{32}$/.test(token)))fail(404,'分享链接无效或已撤销')
-  const uploadId=id()
+  if(op==='share'&&store.catalog)return download(store,await store.catalog.find(token))
+  let item,upload
+  if(op==='reserve'){
+    if(!uploadEnabled)fail(503,'尚未通过存储直传验收，上传未开放')
+    if(!Number.isSafeInteger(size)||size<1)fail(400,'文件大小无效')
+    if(size>maxArchiveBytes)fail(413,'模型包最多 500 MB')
+    item={id:id(),name:title(name),size,state:'pending',created:Date.now(),until:Date.now()+900_000}
+    const grant=await store.upload(key(item),size)
+    upload={id:item.id,...(typeof grant==='string'?{url:grant}:grant)}
+    if(store.catalog){
+      const db=await store.catalog.reserve(item,limit-overhead)
+      if(!db)fail(413,'空间不足，已计入在途上传与目录预留')
+      return {...summary(db),upload}
+    }
+  }
   for(let attempt=0;attempt<6;attempt++){
     const {value:db,etag}=await load(store)
     const row=db.items.find(r=>r.state!=='removed'&&(op==='share'?r.token===token:r.id===model))
     if(op==='list')return summary(db)
     if(['share','view','download'].includes(op)){
-      if(row?.state!=='ready'||row.problem)fail(404,'模型不可用或分享链接已撤销')
-      return {name:row.name,url:await store.download(key(row))}
+      return download(store,row)
     }
     const before=structuredClone(db)
-    let upload
-    if(op==='check'||op==='reserve'){
+    if(op==='check'||op==='reserve'||(op==='cleanup'&&store.catalog)){
       await cleanup(store,db)
-      await reconcile(store,db)
+      if(!store.catalog||op==='check')await reconcile(store,db)
       if(op==='reserve'){
-        if(!uploadEnabled)fail(503,'尚未通过存储直传验收，上传未开放')
-        if(!Number.isSafeInteger(size)||size<1)fail(400,'文件大小无效')
-        if(size>maxArchiveBytes)fail(413,'模型包最多 500 MB')
         if(usage(db)+overhead+size>limit)fail(413,'空间不足，已计入在途上传与目录预留')
-        const item={id:uploadId,name:title(name),size,state:'pending',created:Date.now(),until:Date.now()+900_000}
-        const grant=await store.upload(key(item),size)
-        upload={id:item.id,...(typeof grant==='string'?{url:grant}:grant)}
         db.items.push(item)
       }
     }else{
@@ -98,17 +108,23 @@ export async function library(store,{op,model,name,size,token},uploadEnabled=fal
       else fail(400,'未知操作')
     }
     db.revision++
-    if(Buffer.byteLength(JSON.stringify(db))>indexLimit)fail(413,'模型目录过大')
-    try{
-      const slot=backup(before.revision%2)
-      const last=await store.read(slot)
-      if(!last||last.value.revision<before.revision)await store.write(slot,before,last?.etag)
-      await store.write(index,db,etag)
-    }catch(e){if(conflict(e))continue;throw e}
-    if(op==='delete'){
-      return library(store,{op:'check'})
+    if(store.catalog){
+      if(!await store.catalog.commit(before,db))continue
+    }else{
+      if(!await saveJson(store,before,db,etag))continue
     }
+    if(op==='delete')return library(store,{op:store.catalog?'cleanup':'check'})
     return {...summary(db),upload}
   }
   fail(409,'目录正在更新，请刷新后重试')
+}
+async function saveJson(store,before,db,etag){
+  if(Buffer.byteLength(JSON.stringify(db))>indexLimit)fail(413,'模型目录过大')
+  try{
+    const slot=backup(before.revision%2)
+    const last=await store.read(slot)
+    if(!last||last.value.revision<before.revision)await store.write(slot,before,last?.etag)
+    await store.write(index,db,etag)
+  }catch(e){if(conflict(e))return false;throw e}
+  return true
 }

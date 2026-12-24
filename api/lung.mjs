@@ -1,8 +1,19 @@
+import {connectCatalog} from '../deploy/Lung3DShare/sqlite.mjs'
 import {auth} from '../deploy/Lung3DShare/auth.mjs'
 import {library,fail,index} from '../deploy/Lung3DShare/library.mjs'
 import {storage} from '../deploy/Lung3DShare/storage.mjs'
 
 export function handler(env,connect=storage){
+  let catalog
+  function models(readOnly=false){
+    const store=connect(env,readOnly)
+    if(env.LUNG_CATALOG==='sqlite'){
+      catalog??=connectCatalog(env)
+      return {...store,catalog}
+    }
+    if(env.LUNG_CATALOG&&env.LUNG_CATALOG!=='json')throw Error('Unknown catalog')
+    return store
+  }
   return async(req,res)=>{
     res.setHeader('Content-Type','application/json; charset=utf-8')
     res.setHeader('Cache-Control','private, no-store')
@@ -13,7 +24,7 @@ export function handler(env,connect=storage){
         h.origin!==env.APP_ORIGIN||!env.APP_ORIGIN||h['x-lung']!=='1')fail(403,'请从本站打开')
       if(!req.body||Buffer.byteLength(JSON.stringify(req.body))>4096)fail(400,'请求无效')
       const {op}=req.body
-      if(op==='share')return send(await library(connect(env,true),req.body))
+      if(op==='share')return send(await library(models(true),req.body))
       const session=auth(env)
       if(op==='logout'||op==='login'){
         if(op==='login')await session.login(connect(env),req.body)
@@ -21,10 +32,18 @@ export function handler(env,connect=storage){
         return send({ok:true})
       }
       if(!session.valid(h.cookie))fail(401,'请登录')
-      const store=connect(env)
+      const store=models()
       if(op==='test'){
-        await Promise.all([store.size(index),connect(env,true).size(index)])
-        return send({ok:true})
+        const reader=connect(env,true)
+        if(store.catalog){
+          const db=await store.catalog.load()
+          const model=db.items.find(row=>row.state==='ready'&&!row.problem)
+          if(model){
+            const key='models/'+model.id+'.lung3d'
+            await Promise.all([store.size(key),reader.size(key)])
+          }else await store.inventory()
+        }else await Promise.all([store.size(index),reader.size(index)])
+        return send({ok:true,catalog:store.catalog?'sqlite':'json'})
       }
       send(await library(store,req.body,env.STORAGE_PROVIDER==='qiniu'?env.QINIU_UPLOAD_VERIFIED==='yes':env.UPLOAD_VERIFIED==='yes'))
     }catch(e){

@@ -47,8 +47,6 @@ dialog::backdrop{background:#09243280}
 dialog h2{margin-bottom:16px}
 dialog button{margin-top:7px}
 .danger{color:#b4312c}
-.confirm{display:flex;align-items:center;gap:6px}
-.confirm input{width:18px;height:18px;margin:0}
 progress{width:100%;accent-color:#007e73}
 @media(max-width:700px){
  main{padding-top:22px}

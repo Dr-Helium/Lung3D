@@ -122,7 +122,7 @@ ui.login.onsubmit=e=>{
 ui.logout.onclick=()=>run(async()=>{await request('logout');signedIn(false)})
 ui.refresh.onclick=()=>run(()=>refresh(),ui.refresh)
 ui.check.onclick=()=>run(async()=>{await refresh('check');message('容量已核对')},ui.check)
-ui.test.onclick=()=>run(async()=>{await request('test');message('两套凭据均可访问目录')},ui.test)
+ui.test.onclick=()=>run(async()=>{const {catalog}=await request('test');message(catalog==='sqlite'?'Turso SQLite 目录和对象存储连接正常':'JSON 目录连接正常')},ui.test)
 ui.add.onclick=()=>{
   ui.send.reset()
   progress.hidden=true

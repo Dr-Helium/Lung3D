@@ -14,3 +14,9 @@ await writeFile(outdir+'/view.html',template
  .replace(/<meta http-equiv=.*/,policy+'<title>Lung3DShare</title><meta name="viewport" content="width=device-width,initial-scale=1">')
  .replace('</style>',await read('apps/web/viewer.css')+'\n'+await read(src+'view.css')+'</style>')
  .replace('<script>/*BUNDLE*/</script>','<script src="/view.js"></script>'))
+
+if(process.env.VERCEL_ENV==='production'&&process.env.LUNG_CATALOG==='sqlite'){
+  const {connectCatalog}=await import('../../deploy/Lung3DShare/sqlite.mjs')
+  await connectCatalog(process.env).init()
+  console.log('SQLite 目录已就绪')
+}
