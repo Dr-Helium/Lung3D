@@ -30,9 +30,15 @@ test('pending, verification, rename, rotation, revoke and delete',async()=>{
   s.objects.set(k,reserve.size)
   assert.equal((await act('check')).used,reserve.size)
   const {token}=(await act('finish')).items[0]
+  assert.match(token,/^[a-zA-Z]{12}$/)
+  for(const invalid of ['x'.repeat(32),'x'.repeat(11),'x'.repeat(13),'123456789012']){
+    await assert.rejects(act('share',{token:invalid}),/无效/)
+  }
   await act('rename',{name:'新名称'})
   assert.equal((await act('share',{token})).name,'新名称')
   const other=(await act('rotate')).items[0].token
+  assert.match(other,/^[a-zA-Z]{12}$/)
+  assert.notEqual(other,token)
   await assert.rejects(act('share',{token}),/撤销/)
   await act('revoke')
   await assert.rejects(act('share',{token:other}),/撤销/)

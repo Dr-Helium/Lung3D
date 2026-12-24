@@ -8,7 +8,8 @@ header button{white-space:nowrap}
 #ct{touch-action:none}
 @media(max-width:760px),(max-height:540px) and (pointer:coarse){
  header{height:46px;gap:9px;padding:0 12px}
- header svg,#notice,#directions{display:none}
+ header img{width:26px;height:26px}
+ #notice,#directions{display:none}
  header strong{font-size:15px;margin:0}
  header small{font-size:14px;flex:1}
  #snapshot{padding:6px;font-size:12px}
@@ -21,8 +22,6 @@ header button{white-space:nowrap}
  #desk.reading #controlStack{display:flex;height:100%}
  #drawer{display:flex;height:calc(48px + env(safe-area-inset-bottom));padding:4px 6px calc(4px + env(safe-area-inset-bottom));gap:6px}
  #drawer button{flex:1;padding:4px}
- #drawer button:last-child{display:none}
- .expanded #drawer button:last-child{display:block}
  #scroll{height:38px}
  #stageTools button{font-size:11px;padding:5px}
 }

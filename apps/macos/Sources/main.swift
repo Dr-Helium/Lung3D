@@ -274,7 +274,11 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScript
             guard let encoded = request["png"] as? String, let png = Data(base64Encoded: encoded) else {return}
             let panel = NSSavePanel()
             panel.allowedContentTypes = [.png]
-            panel.nameFieldStringValue = fileStem + ".png"
+            let timestamp = DateFormatter()
+            timestamp.locale = Locale(identifier: "en_US_POSIX")
+            timestamp.timeZone = .current
+            timestamp.dateFormat = "yyyyMMdd_HHmmss_SSS"
+            panel.nameFieldStringValue = "\(fileStem)_\(timestamp.string(from: Date())).png"
             guard panel.runModal() == .OK, let url = panel.url else {return}
             do {
                 try png.write(to: url, options: .atomic)

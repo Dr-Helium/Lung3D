@@ -69,8 +69,14 @@ try{
       assert.equal(await page.locator('#regionList :checked').count(),1)
       await page.click('#sides button')
     }
-    const [download]=await Promise.all([page.waitForEvent('download'),page.click('#snapshot')])
-    assert.equal(download.suggestedFilename(),'Lung3D.png')
+    const snapshots=new Set()
+    for(let i=0;i<2;i++){
+      const [download]=await Promise.all([page.waitForEvent('download'),page.click('#snapshot')])
+      const filename=download.suggestedFilename()
+      assert.match(filename,/^Lung3D_\d{8}_\d{6}_\d{3}\.png$/)
+      snapshots.add(filename)
+    }
+    assert.equal(snapshots.size,2)
     assert.deepEqual(errors,[])
   }
 }finally{await browser.close()}

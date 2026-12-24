@@ -1,4 +1,4 @@
-import {randomBytes} from 'node:crypto'
+import {randomBytes,randomInt} from 'node:crypto'
 import {maxArchiveBytes} from '../../packages/format/javascript/zip.mjs'
 import {conflict} from './storage.mjs'
 
@@ -7,6 +7,14 @@ export const limit=10e9-margin
 export const index='system/index.json'
 export const empty=()=>({version:1,revision:0,quota:limit,items:[],checked:0,extra:0})
 const id=()=>randomBytes(24).toString('base64url')
+const letters='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+function shareToken(items){
+  let token
+  do{
+    token=Array.from({length:12},()=>letters[randomInt(letters.length)]).join('')
+  }while(items.some(row=>row.token===token))
+  return token
+}
 const key=row=>'models/'+row.id+'.lung3d'
 const backup=n=>'system/backup-'+n+'.json'
 const indexLimit=1_000_000
@@ -61,7 +69,7 @@ async function download(store,row){
   return {name:row.name,size:row.size,url:await store.download(key(row))}
 }
 export async function library(store,{op,model,name,size,token,capacityGB},uploadEnabled=false){
-  if(op==='share'&&!(typeof token==='string'&&/^[\w-]{32}$/.test(token)))fail(404,'分享链接无效或已撤销')
+  if(op==='share'&&!(typeof token==='string'&&/^[a-zA-Z]{12}$/.test(token)))fail(404,'分享链接无效或已撤销')
   if(op==='share'&&store.catalog)return download(store,await store.catalog.find(token))
   if(store.catalog&&(op==='view'||op==='download')){
     if(typeof model!=='string'||!/^[-_a-zA-Z0-9]{32}$/.test(model))fail(404,'模型不可用')
@@ -110,11 +118,11 @@ export async function library(store,{op,model,name,size,token,capacityGB},upload
         if(row.state==='ready')return summary(db,store)
         if(await store.size(key(row))!==row.size)fail(409,'文件大小不符，请删除后重新上传')
         row.state='ready'
-        row.token=id()
+        row.token=shareToken(db.items)
       }else if(op==='rename')row.name=title(name)
       else if(row.state!=='ready')fail(409,'上传未完成')
       else if(op==='revoke')delete row.token
-      else if(op==='rotate')row.token=id()
+      else if(op==='rotate')row.token=shareToken(db.items)
       else fail(400,'未知操作')
     }
     db.revision++

@@ -1,6 +1,7 @@
 import {downloadBlob} from './download.js'
 import {request} from './request.js'
 import {openArchive} from '../../packages/format/javascript/archive.mjs'
+document.title='Lung3DShare · 模型管理'
 const ui=Object.fromEntries([...document.querySelectorAll('[id]')].map(node=>[node.id,node]))
 const progress=document.querySelector('progress')
 const note=ui.send.querySelector('[role=status]')
@@ -45,7 +46,7 @@ function button(label,fn,cls){
 }
 function update(data){
   signedIn(true)
-  entries=data.items
+  entries=data.items.map(row=>row.token&&!/^[a-zA-Z]{12}$/.test(row.token)?{...row,token:null}:row)
   capacityGB=data.capacityGB
   provider=data.provider
   ui.quota.textContent=' / '+data.limit/1e9+' GB'
@@ -59,7 +60,7 @@ function update(data){
 }
 async function refresh(op='list'){update(await request(op))}
 function copy(token){
-  const url=location.origin+'/view.html#'+token
+  const url=location.origin+'/#'+token
   return navigator.clipboard.writeText(url).then(()=>message('已复制分享链接'),()=>prompt('请复制分享链接',url))
 }
 function rename(row,label){
@@ -135,7 +136,7 @@ function actionsFor(row){
   const change=async op=>update(await request(op,{model}))
   if(row.state==='pending')action('确认上传',()=>change('finish'))
   else if(!row.problem){
-    action('查看',()=>window.open('/view.html#admin/'+model,'_blank','noopener'))
+    action('查看',()=>window.open('/#admin/'+model,'_blank','noopener'))
     action('下载',control=>saveFile(row,control))
     action(row.token?'重新生成链接':'生成分享链接',async()=>{
       if(row.token&&!confirm('重新生成后，旧链接将失效。已签发的下载地址最长仍可使用 5 分钟。继续吗？'))return

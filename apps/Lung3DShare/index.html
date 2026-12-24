@@ -3,7 +3,11 @@
 <meta charset="utf-8">
 <!--policy-->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Lung3DShare · 模型管理</title>
+<title>Lung3DShare</title>
+<link rel="icon" type="image/png" sizes="256x256" href="/lung.png">
+<link rel="apple-touch-icon" href="/lung.png">
+<body>
+<template id="adminPage">
 <link rel="stylesheet" href="/admin.css">
 <header><div><!--logo--><strong>Lung3D<span>Share</span></strong><button id="logout" hidden>退出登录</button></div></header>
 <main>
@@ -71,5 +75,8 @@
   </form>
 </dialog>
 </main>
-<script src="/admin.js"></script>
+</template>
+<template id="viewerPage"><!--viewer--></template>
+<script type="module" src="/entry.js"></script>
+</body></html>
 </html>

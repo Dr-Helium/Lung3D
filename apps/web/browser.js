@@ -1,6 +1,14 @@
 import {openArchive} from '../../packages/format/javascript/archive.mjs'
 import {startWorkbench} from '../../packages/workbench/src/ui.js'
 
+function snapshotName(){
+  const now=new Date()
+  const pad=n=>String(n).padStart(2,'0')
+  const date=[now.getFullYear(),now.getMonth()+1,now.getDate()].map(pad).join('')
+  const time=[now.getHours(),now.getMinutes(),now.getSeconds()].map(pad).join('')
+  return 'Lung3D_'+date+'_'+time+'_'+String(now.getMilliseconds()).padStart(3,'0')+'.png'
+}
+
 export function browserViewer(choose){
   let load
   startWorkbench(({opening,receive})=>{
@@ -54,7 +62,7 @@ export function browserViewer(choose){
       if(op==='slice'&&readSlice)return display(args)
       if(op==='snapshot'){
         const link=document.createElement('a')
-        link.download='Lung3D.png'
+        link.download=snapshotName()
         link.href='data:image/png;base64,'+args.png
         link.click()
       }

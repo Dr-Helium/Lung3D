@@ -25,17 +25,21 @@ const tools=document.createElement('div')
 tools.id='drawer'
 desk.append(tools)
 let current
-for(const [label,section] of [['图层','scope'],['肺段','regionPanel'],['结节','targetLayers'],['收起',null]]){
+for(const [label,section] of [['图层','scope'],['肺段','regionPanel'],['结节','targetLayers']]){
   const b=document.createElement('button')
   b.textContent=label
+  b.setAttribute('aria-expanded','false')
+  b.setAttribute('aria-controls','controlStack')
   tools.append(b)
   b.onclick=()=>{
-    const show=section&&current!==b
+    const show=current!==b
+    current?.setAttribute('aria-expanded','false')
     current?.classList.remove('on')
     current=show?b:null
-    desk.classList.toggle('expanded',!!show)
+    desk.classList.toggle('expanded',show)
     if(show){
       b.classList.add('on')
+      b.setAttribute('aria-expanded','true')
       const target=el(section)
       const stack=el('controlStack')
       stack.scrollTop=0
@@ -80,7 +84,6 @@ async function open(){
   retry.hidden=false
   await load(blob)
 }
-window.addEventListener('hashchange',()=>location.reload())
 open().catch(e=>{
   bar.hidden=true
   stats.textContent=''
