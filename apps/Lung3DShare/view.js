@@ -68,6 +68,7 @@ async function open(){
   const {url,name,size}=await (code.startsWith('admin/')?request('view',{model:code.slice(6)}):request('share',{token:code}))
   title.textContent=name
   document.title=name+' · Lung3DShare'
+  document.querySelector('meta[property="og:title"]').content=document.title
   info.textContent='正在下载 '+name+'…'
   bar.hidden=false
   const blob=await downloadBlob({url,size},(loaded,total)=>{

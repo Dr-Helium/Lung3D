@@ -65,18 +65,38 @@ ui.closeCard.onclick=()=>ui.wechat.close()
 ui.wechat.onclose=()=>{
   ui.card.removeAttribute('src')
   ui.saveCard.removeAttribute('href')
-  ui.sendLink.onclick=null
+  ui.card.alt=''
 }
-function wechat(url){
-  ui.saveCard.href=ui.card.src=makeCard(url,document.querySelector('header img'))
-  const data={title:'肺部三维重建模型 · Lung3DShare',url}
-  ui.sendLink.hidden=!navigator.share||(navigator.canShare&&!navigator.canShare(data))
-  ui.sendLink.onclick=async()=>{
+async function copyCard(canvas){
+  const png=new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject()))
+  await navigator.clipboard.write([new ClipboardItem({'image/png':png})])
+}
+async function wechat(url,name){
+  const data={title:name+' · Lung3DShare',text:document.querySelector('meta[name=description]').content,url}
+  const mobile=navigator.userAgentData?.mobile||matchMedia('(pointer:coarse) and (max-width:1024px)').matches
+  if(mobile){
+    if(!navigator.share||(navigator.canShare&&!navigator.canShare(data))){
+      return message('当前浏览器不支持系统分享，请使用「复制链接」。')
+    }
     try{await navigator.share(data)}
     catch(error){
-      if(error.name!=='AbortError')ui.sendLink.hidden=true
+      if(error.name!=='AbortError')message('无法打开系统分享，请使用「复制链接」。')
+    }
+    return
+  }
+  const canvas=makeCard(url,document.querySelector('header img'),name,data.text)
+  if(navigator.clipboard?.write&&window.ClipboardItem){
+    try{
+      await copyCard(canvas)
+      message('已复制二维码卡片，请在微信聊天框粘贴发送。')
+      return
+    }catch{
+      // Offer a download if clipboard access is denied.
+      if(ui.library.hidden)return
     }
   }
+  ui.card.alt=data.title+'，'+data.text+'，分享二维码'
+  ui.saveCard.href=ui.card.src=canvas.toDataURL()
   ui.wechat.showModal()
 }
 function copy(url){
@@ -166,7 +186,7 @@ function actionsFor(row){
     })
     if(url){
       action('复制链接',()=>copy(url))
-      action('分享到微信',()=>wechat(url))
+      action('分享',()=>wechat(url,row.name))
     }
   }
   action('删除',()=>{
