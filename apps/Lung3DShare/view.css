@@ -1,0 +1,27 @@
+#open,header a,#drawer{display:none}
+header small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--a);font-size:15px}
+header button{white-space:nowrap}
+#home{--accent:var(--a);display:block;overflow-wrap:anywhere}
+#home p{margin:0 auto 16px}
+#ct{touch-action:none}
+@media(max-width:760px),(max-height:540px) and (pointer:coarse){
+ header{height:46px;gap:9px;padding:0 12px}
+ header svg,#notice,#directions{display:none}
+ header strong{font-size:15px;margin:0}
+ header small{font-size:14px;flex:1}
+ #snapshot{padding:6px;font-size:12px}
+ nav{height:44px;padding:0 6px;gap:4px;overflow-x:auto}
+ nav button{padding:7px;font-size:12px;white-space:nowrap}
+ #desk{position:relative;flex-direction:column;min-height:0}
+ #desk section{min-height:0}
+ #desk.reading aside{display:none;position:absolute;bottom:calc(48px + env(safe-area-inset-bottom));width:100%;height:44dvh;padding:10px 16px;background:#101720;z-index:6}
+ #desk.reading.expanded aside{display:flex}
+ #desk.reading #controlStack{display:flex;height:100%}
+ #drawer{display:flex;height:calc(48px + env(safe-area-inset-bottom));padding:4px 6px calc(4px + env(safe-area-inset-bottom));gap:6px}
+ #drawer button{flex:1;padding:4px}
+ #drawer button:last-child{display:none}
+ .expanded #drawer button:last-child{display:block}
+ #scroll{height:38px}
+ #stageTools button{font-size:11px;padding:5px}
+}
+@media(orientation:landscape){#views{flex-direction:row}}

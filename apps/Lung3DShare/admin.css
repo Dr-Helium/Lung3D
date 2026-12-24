@@ -1,0 +1,70 @@
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#f5f8fa;color:#192e40;font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+header{background:#101c28;color:white}
+header div,main{margin:auto;width:min(1080px,92vw)}
+header div,.line,.tools,footer,.actions{display:flex;align-items:center;gap:10px}
+header div{height:66px}
+header strong{font-size:21px;letter-spacing:-.6px}
+header span{color:#63e0d3}
+header button{margin-left:auto;color:#d1e0eb;background:transparent;border:0}
+main{padding:42px 0 70px}
+h1,h2{margin:0;font-weight:630;overflow-wrap:anywhere}
+h1{font-size:28px}
+h2{font-size:21px}
+small,p,#storage span,.labels,.details{font-size:13px;color:#536a7b;font-weight:400}
+.line{justify-content:space-between}
+input,button,select{font:inherit;color:inherit;border:1px solid #cbd6de;border-radius:7px;background:white;padding:9px 14px;min-width:0}
+input,select{font-size:16px}
+input{width:100%}
+button,select{cursor:pointer;white-space:nowrap}
+button:hover{background:#e7f4f4}
+button:disabled{opacity:.5;cursor:wait}
+.primary{background:#006e68;color:white;border-color:transparent;font-weight:600;padding-inline:18px}
+.primary:hover{background:#015653}
+:focus-visible{outline:3px solid #21b7ad;outline-offset:2px}
+#login,dialog{width:min(410px,92vw);margin:10vh auto 0;padding:32px;background:white;border:1px solid #dbe4eb;border-radius:14px;box-shadow:0 14px 48px #172e4110}
+label{display:block;margin:20px 0;font-size:14px}
+label input{margin-top:6px}
+#login button,dialog button{width:100%}
+#storage{margin:16px 0 32px;border-block:1px solid #d6e1e8;padding:14px 0;display:flex;align-items:center;gap:20px}
+meter{flex:1;min-width:80px;height:13px;accent-color:#00887e}
+meter::-webkit-meter-optimum-value{background:#00887e}
+#storage button,.actions button{border:0;background:transparent;font-size:14px;color:#006e68;padding:9px 8px;font-weight:550}
+#storage button:hover,.actions button:hover{background:#e0f2ef}
+.tools{margin-bottom:18px}
+.tools input{max-width:400px;margin-right:auto}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 110px 170px 196px;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #dfe7ec;background:white}
+.labels{background:#e9eff3;border-radius:8px 8px 0 0}
+.labels span:last-child{text-align:right;padding-right:10px}
+.actions{justify-content:flex-end;gap:3px}
+.grid b{overflow-wrap:anywhere;font-weight:550}
+.grid small{display:block;color:#94521f}
+#empty,#status{text-align:center;padding:16px}
+#status:not(:empty){position:fixed;bottom:18px;left:50%;transform:translateX(-50%);max-width:95vw;width:max-content;background:#172d3e;color:white;border-radius:9px;box-shadow:0 6px 20px #102c3b20}
+dialog{margin:auto}
+dialog::backdrop{background:#09243280}
+dialog h2{margin-bottom:16px}
+dialog button{margin-top:7px}
+.danger{color:#b4312c}
+.confirm{display:flex;align-items:center;gap:6px}
+.confirm input{width:18px;height:18px;margin:0}
+progress{width:100%;accent-color:#007e73}
+@media(max-width:700px){
+ main{padding-top:22px}
+ header div{height:56px}
+ #storage{display:grid;grid-template-columns:1fr auto;gap:5px;margin-bottom:18px}
+ #storage small{display:block}
+ #storage button,.actions button{padding:10px 5px;font-size:13px}
+ meter{width:100%;grid-column:1/-1;grid-row:2}
+ .labels{display:none}
+ .grid{grid-template-columns:auto 1fr auto;padding:10px;gap:0 8px}
+ .grid b{grid-column:1/-1}
+ .details{font-size:12px}
+ .details:nth-child(3){overflow-wrap:anywhere}
+ .tools{gap:5px}
+ .tools>*{padding:9px 6px}
+ .tools select{font-size:14px;flex:0 0 100px}
+ .actions{gap:0}
+ #login,dialog{padding:22px}
+}

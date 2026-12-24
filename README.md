@@ -65,11 +65,19 @@
 
 Mac 版采用 PyTorch MPS 和原始 FP32 权重，保留 CPU 回退。历史测试见 [ONNX](docs/experiments/onnx.md)、[原生 Core ML](docs/experiments/coreml.md) 和 [混合精度](docs/experiments/mixed.md)。
 
+## Lung3DShare 在线分享
+
+[Lung3DShare 部署与使用](docs/Lung3DShare.md) · [子项目源码](apps/Lung3DShare/)
+
+管理员登录网页，手动上传已脱敏的 `.lung3d` 模型，在纯文字列表中下载、重命名、删除或管理分享链接。访客用电脑或手机免登录查看。链接可转发，显示模型名称、完整 CT 和标记。撤销后已签发的读取地址最长仍可使用 5 分钟。
+
+从仓库根目录执行 `npm ci`、`npm run build:share` 和 `npm run test:share`。静态文件生成到 `dist/share/`，在线使用还需要 Vercel 函数与私有对象存储，支持七牛云 Kodo（华东-浙江）和 Cloudflare R2。部署前运行相应存储验收脚本。桌面 App 不参与上传。
+
 ## Web 模型查看器
 
 在浏览器打开 [dist/web/index.html](dist/web/index.html)，选择可信的本地 `.lung3d` 文件。可切换图层、对照 CT、查看肺叶和肺段并下载 PNG。页面不上传影像，无需安装 Python。仅支持已有模型的只读浏览，重建请使用桌面版。
 
-开发时从仓库根目录执行 `npm run build:web`。可将生成的单个 HTML 文件放到静态服务器，不要将本地病例一起发布。当前无上传、分享链接或访问管理功能。浏览器需支持 WebGL 2 和 DecompressionStream 的 deflate-raw 模式。已在 Chrome 离线验证。
+开发时从仓库根目录执行 `npm run build:web`。可将生成的单个 HTML 文件放到静态服务器，不要将本地病例一起发布。此离线页面无上传、分享链接或访问管理功能。浏览器需支持 WebGL 2 和 DecompressionStream 的 deflate-raw 模式。已在 Chrome 离线验证。
 
 ## 桌面版使用
 

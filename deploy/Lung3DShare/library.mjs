@@ -1,0 +1,114 @@
+import {randomBytes} from 'node:crypto'
+import {maxArchiveBytes} from '../../packages/format/javascript/zip.mjs'
+import {conflict} from './storage.mjs'
+
+export const limit=9_500_000_000
+export const index='system/index.json'
+export const empty=()=>({version:1,revision:0,items:[],checked:0,extra:0})
+const id=()=>randomBytes(24).toString('base64url')
+const key=row=>'models/'+row.id+'.lung3d'
+const backup=n=>'system/backup-'+n+'.json'
+const indexLimit=1_000_000
+// Bound growth of the index, two rotating snapshots and the login guard.
+const overhead=3*indexLimit+4096
+const reserved=new Set([index,backup(0),backup(1),'system/login.json'])
+export function fail(status,message){throw Object.assign(Error(message),{status})}
+function title(name){
+  if(typeof name!=='string'||!name.trim()||name.length>100||/[\x00-\x1f/\\]/.test(name))fail(400,'请输入 1 至 100 字的有效名称')
+  return name.trim()
+}
+function usage(db){return db.extra+db.items.reduce((sum,r)=>sum+r.size,0)}
+function summary(db){
+  return {items:db.items.filter(r=>r.state!=='removed'),checked:db.checked,
+    used:usage(db),limit,reserve:overhead}
+}
+async function load(store){
+  const data=await store.read(index)
+  if(!data?.etag||data.value?.version!==1||!Array.isArray(data.value.items)||
+    !Number.isSafeInteger(data.value.revision)||data.value.items.some(r=>
+      !/^[\w-]{32}$/.test(r.id)||!Number.isSafeInteger(r.size)||r.size<1||
+      !['pending','ready','removed'].includes(r.state)))fail(503,'目录未初始化或已损坏，请检查存储')
+  return data
+}
+async function reconcile(store,db){
+  const files=await store.inventory()
+  for(const k of reserved)files.delete(k)
+  for(const r of db.items){
+    const k=key(r)
+    const size=files.get(k)
+    if(r.state==='ready'&&size!==r.size)r.problem=size===undefined?'文件缺失':'大小不符'
+    else delete r.problem
+    if(size!==undefined&&size<=r.size)files.delete(k)
+  }
+  db.extra=0
+  for(const bytes of files.values()){
+    if(!Number.isSafeInteger(bytes)||bytes<0)fail(503,'无法核对存储空间')
+    db.extra+=bytes
+  }
+  db.checked=Date.now()
+}
+// A delete is recorded before touching the object. Retain its reservation until
+// the upload URL has expired. Failed deletes are retried on reconciliation.
+async function cleanup(store,db){
+  for(const r of db.items.filter(r=>r.state==='removed')){
+    await store.remove(key(r))
+    if(Date.now()>r.until)db.items.splice(db.items.indexOf(r),1)
+  }
+}
+export async function library(store,{op,model,name,size,token},uploadEnabled=false){
+  if(op==='share'&&!(typeof token==='string'&&/^[\w-]{32}$/.test(token)))fail(404,'分享链接无效或已撤销')
+  const uploadId=id()
+  for(let attempt=0;attempt<6;attempt++){
+    const {value:db,etag}=await load(store)
+    const row=db.items.find(r=>r.state!=='removed'&&(op==='share'?r.token===token:r.id===model))
+    if(op==='list')return summary(db)
+    if(['share','view','download'].includes(op)){
+      if(row?.state!=='ready'||row.problem)fail(404,'模型不可用或分享链接已撤销')
+      return {name:row.name,url:await store.download(key(row))}
+    }
+    const before=structuredClone(db)
+    let upload
+    if(op==='check'||op==='reserve'){
+      await cleanup(store,db)
+      await reconcile(store,db)
+      if(op==='reserve'){
+        if(!uploadEnabled)fail(503,'尚未通过存储直传验收，上传未开放')
+        if(!Number.isSafeInteger(size)||size<1)fail(400,'文件大小无效')
+        if(size>maxArchiveBytes)fail(413,'模型包最多 500 MB')
+        if(usage(db)+overhead+size>limit)fail(413,'空间不足，已计入在途上传与目录预留')
+        const item={id:uploadId,name:title(name),size,state:'pending',created:Date.now(),until:Date.now()+900_000}
+        const grant=await store.upload(key(item),size)
+        upload={id:item.id,...(typeof grant==='string'?{url:grant}:grant)}
+        db.items.push(item)
+      }
+    }else{
+      if(!row)fail(404,'未找到模型，请刷新列表')
+      if(op==='delete'){
+        row.state='removed'
+        delete row.token
+      }else if(op==='finish'){
+        if(row.state==='ready')return summary(db)
+        if(await store.size(key(row))!==row.size)fail(409,'文件大小不符，请删除后重新上传')
+        row.state='ready'
+        row.token=id()
+      }else if(row.state!=='ready')fail(409,'上传未完成')
+      else if(op==='rename')row.name=title(name)
+      else if(op==='revoke')delete row.token
+      else if(op==='rotate')row.token=id()
+      else fail(400,'未知操作')
+    }
+    db.revision++
+    if(Buffer.byteLength(JSON.stringify(db))>indexLimit)fail(413,'模型目录过大')
+    try{
+      const slot=backup(before.revision%2)
+      const last=await store.read(slot)
+      if(!last||last.value.revision<before.revision)await store.write(slot,before,last?.etag)
+      await store.write(index,db,etag)
+    }catch(e){if(conflict(e))continue;throw e}
+    if(op==='delete'){
+      return library(store,{op:'check'})
+    }
+    return {...summary(db),upload}
+  }
+  fail(409,'目录正在更新，请刷新后重试')
+}

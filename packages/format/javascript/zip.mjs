@@ -1,4 +1,5 @@
 // Lung3D v1 uses single-disk ZIP32. Index only the directory so CT remains on disk.
+export const maxArchiveBytes=500_000_000
 const crcTable = Uint32Array.from({length:256}, (_, n) => {
   for(let bit=0; bit<8; bit++) n = (n>>>1) ^ ((n&1) ? 0xedb88320 : 0)
   return n
@@ -9,7 +10,7 @@ function check(ok) {
 }
 
 export async function indexZip(file) {
-  if(file.size>500_000_000) throw Error('模型包过大')
+  if(file.size>maxArchiveBytes) throw Error('模型包过大，最多 500 MB')
   const view = async (start,length) => {
     check(start>=0 && start+length<=file.size)
     return new DataView(await file.slice(start,start+length).arrayBuffer())

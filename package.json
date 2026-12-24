@@ -8,9 +8,18 @@
     "test": "node --test tests/viewer/*.test.mjs tests/format/archive.test.mjs && bash scripts/test.sh",
     "test:web": "node tests/viewer/web.mjs",
     "test:format": "node tests/format/parity.mjs",
-    "test:viewer": "node tests/viewer/archive.mjs"
+    "test:viewer": "node tests/viewer/archive.mjs",
+    "build:share": "node apps/Lung3DShare/build.mjs",
+    "test:share": "node --test tests/Lung3DShare/*.test.mjs",
+    "share:password": "node scripts/share-password.mjs",
+    "share:check": "node scripts/share-check.mjs",
+    "test:share:browser": "node tests/Lung3DShare/browser.mjs",
+    "share:probe": "node --env-file=local/.env.qiniu scripts/share-probe.mjs",
+    "share:qiniu": "node --env-file=local/.env.qiniu scripts/qiniu-check.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1197.0",
+    "@aws-sdk/s3-request-presigner": "^3.1197.0",
     "esbuild": "^0.28.2",
     "playwright-core": "^1.66.1",
     "three": "^0.170.0"

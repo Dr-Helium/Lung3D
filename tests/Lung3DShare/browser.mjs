@@ -1,0 +1,81 @@
+import {chromium} from 'playwright-core'
+import {readFile} from 'node:fs/promises'
+import {handler} from '../../api/lung.mjs'
+import {hashPassword} from '../../deploy/Lung3DShare/auth.mjs'
+import {memory} from './mock.mjs'
+import {index} from '../../deploy/Lung3DShare/library.mjs'
+import assert from 'node:assert/strict'
+const sample=await readFile(process.argv[2])
+const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']})
+const s=memory(),origin='https://share.test'
+const api=handler({APP_ORIGIN:origin,ADMIN_USER:'test',ADMIN_HASH:await hashPassword('local-test'),SESSION_SECRET:'x'.repeat(40),UPLOAD_VERIFIED:'yes'},()=>s)
+const errors=[]
+async function pageFor(viewport){
+  const page=await browser.newPage({viewport,hasTouch:true,serviceWorkers:'block'})
+  page.setDefaultTimeout(12000)
+  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
+  await page.route('**/*',async route=>{
+    const req=route.request()
+    const url=new URL(req.url())
+    if(url.origin!==origin)return route.abort()
+    const path=url.pathname
+    if(path==='/api/lung'){
+      const headers={}
+      const res={statusCode:200,setHeader(k,v){headers[k]=v},end(data){this.body=data}}
+      await api({headers:await req.allHeaders(),method:req.method(),body:req.postDataJSON()},res)
+      return route.fulfill({headers,status:res.statusCode,body:res.body})
+    }
+    if(path.startsWith('/models/')){
+      if(req.method()==='PUT'){
+        s.objects.set(path.slice(1),req.postDataBuffer().length)
+        return route.fulfill({body:''})
+      }
+      return route.fulfill({body:sample})
+    }
+    const file=path==='/'?'index.html':path.slice(1)
+    if(!['index.html','admin.css','admin.js','view.html','view.js'].includes(file))return route.abort()
+    return route.fulfill({path:'dist/share/'+file})
+  })
+  return page
+}
+try{
+  const mobile={width:390,height:844},desktop={width:1280,height:820}
+  const page=await pageFor(desktop)
+  await page.goto(origin)
+  await page.fill('[name=user]','test')
+  await page.fill('[name=password]','local-test')
+  await page.click('#login button')
+  await page.click('#add')
+  await page.setInputFiles('#file',{name:'demo.lung3d',mimeType:'application/octet-stream',buffer:sample})
+  await page.check('input[type=checkbox]')
+  await page.click('#send .primary')
+  await page.waitForSelector('#rows button:text("复制链接")')
+  await page.setViewportSize(mobile)
+  assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth))
+  await page.screenshot({path:'local/share-admin.png'})
+  const token=s.records.get(index).value.items[0].token
+  const guest=await pageFor(mobile)
+  await guest.goto(origin+'/view.html#'+token)
+  await guest.waitForSelector('#scene canvas')
+  assert.equal(await guest.isVisible('aside'),false)
+  assert.ok((await guest.locator('#scene').boundingBox()).height>650)
+  await guest.click('#drawer button:text("图层")')
+  assert.ok(await guest.isVisible('aside'))
+  await guest.click('#drawer button:text("收起")')
+  await guest.click('#both')
+  await guest.waitForFunction(()=>document.querySelector('#img').naturalWidth>0)
+  for(const size of [mobile,{width:844,height:390},desktop]){
+    await guest.setViewportSize(size)
+    await guest.waitForFunction(()=>document.querySelector('#ct').clientWidth>0)
+    const ct=await guest.locator('#ct').boundingBox(),scene=await guest.locator('#scene').boundingBox()
+    assert.ok(size===mobile?scene.y>ct.y:scene.x>ct.x)
+  }
+  await page.click('#rows button:text("更多")')
+  page.once('dialog',d=>d.accept())
+  await page.click('#options button:text("撤销分享")')
+  await page.waitForSelector('#rows small')
+  await guest.reload()
+  await guest.waitForSelector('#home p:text("撤销")')
+  assert.deepEqual(errors,[])
+  console.log('Lung3DShare browser checks passed')
+}finally{await browser.close()}

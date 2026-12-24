@@ -1,6 +1,6 @@
 # Lung3D 目录规范
 
-本文件适用于整个仓库。先读 [README.md](README.md) 了解使用流程、构建前提和模型包约定。当前可运行 Apple Silicon macOS 桌面版和静态 Web 查看器。Windows 原生宿主、在线分享服务尚未实现。
+本文件适用于整个仓库。先读 [README.md](README.md) 了解使用流程、构建前提和模型包约定。当前可运行 Apple Silicon macOS 桌面版和静态 Web 查看器。在线子项目 Lung3DShare 使用 Vercel 和私有七牛 Kodo 或 R2，部署前需完成存储验收。Windows 原生宿主尚未实现。
 
 Mac 构建沿用 PyTorch MPS、原始 FP32 权重及 CPU 回退。历史方案报告归档在 `docs/experiments/`。构建和测试不依赖本地实验目录。
 
@@ -9,6 +9,8 @@ Mac 构建沿用 PyTorch MPS、原始 FP32 权重及 CPU 回退。历史方案�
 | 路径 | 职责与入口 |
 | --- | --- |
 | `apps/macos/` | macOS 宿主。入口 `Sources/main.swift`，更新检查见 `Sources/Updates.swift` 和 `tests/macos/`，应用配置 `Resources/Info.plist`，打包入口 `build.sh`。 |
+| `apps/Lung3DShare/` | 在线管理页和访客查看页。入口 admin.js、view.js，共用 apps/web/browser.js 读取归档。 |
+| `api/lung.mjs` | Vercel API 入口。服务端认证、目录、恢复和对象存储适配放在 deploy/Lung3DShare/，测试放在 tests/Lung3DShare/。 |
 | `apps/web/` | 浏览器入口 `main.js`、响应式覆盖样式 `viewer.css`、单文件构建 `build.mjs`。产物为 `dist/web/index.html`。 |
 | `packages/format/javascript/` | `archive.mjs` 提供 `openArchive(file)`，返回模型数据 `payload` 和按层读取 JPEG 的 `slice(z)`。`zip.mjs` 管目录索引、解压和 CRC 校验。 |
 | `tests/format/` | 合成归档测试及与 Python zipfile 的逐文件比对。 |
@@ -48,6 +50,8 @@ Mac 构建沿用 PyTorch MPS、原始 FP32 权重及 CPU 回退。历史方案�
 宿主通过标准输入输出与 Python 子进程逐行交换 JSON。保持标准输出仅用于协议事件，调试日志写入标准错误。前端事件入口为 `receive`，图像与 GLB 通过 base64 传递。
 
 5. `npm run build:web` 构建独立页面。分别用 `npm run test:web -- local/samples/*.lung3d` 和 `npm run test:format -- local/samples/*.lung3d` 检查离线浏览与逐文件一致性。
+
+6. `npm run build:share` 构建独立在线前端，`npm run test:share` 验证管理逻辑，`npm run test:share:browser -- local/samples/可信模型.lung3d` 在 Chrome 拦截网络回放。部署、凭据与恢复见 [Lung3DShare](docs/Lung3DShare.md)。
 
 ## 本地数据
 

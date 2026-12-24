@@ -1,0 +1,12 @@
+local/
+dist/
+models/
+engine/
+assets/
+apps/macos/
+docs/
+tests/
+*.lung3d
+*.dcm
+*.zip
+.env*
