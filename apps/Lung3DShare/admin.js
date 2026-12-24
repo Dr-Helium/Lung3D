@@ -1,10 +1,11 @@
+import {downloadBlob} from './download.js'
 import {request} from './request.js'
 import {openArchive} from '../../packages/format/javascript/archive.mjs'
 const ui=Object.fromEntries([...document.querySelectorAll('[id]')].map(node=>[node.id,node]))
 const progress=document.querySelector('progress')
 const note=ui.send.querySelector('[role=status]')
 const date=t=>new Date(t).toLocaleString('sv-SE').slice(0,16)
-let entries=[],timer
+let entries=[],timer,capacityGB,provider
 function message(text=''){
   clearTimeout(timer)
   ui.status.textContent=text
@@ -16,7 +17,7 @@ function signedIn(ok){
   if(!ok){
     entries=[]
     ui.rows.replaceChildren()
-    ui.options.close()
+    ui.preferences.close()
     ui.upload.close()
     ui.login.reset()
   }
@@ -26,7 +27,8 @@ async function run(fn,button){
   message()
   try{await fn()}catch(e){
     if(e.status===401)signedIn(false)
-    if(ui.upload.open)note.textContent=e.message
+    if(ui.preferences.open)ui.prefError.textContent=e.message
+    else if(ui.upload.open)note.textContent=e.message
     else message(e.message)
   }finally{if(button)button.disabled=false}
 }
@@ -44,6 +46,11 @@ function button(label,fn,cls){
 function update(data){
   signedIn(true)
   entries=data.items
+  capacityGB=data.capacityGB
+  provider=data.provider
+  ui.quota.textContent=' / '+data.limit/1e9+' GB'
+  ui.meter.max=data.limit
+  ui.meter.high=data.limit*.9
   ui.meter.value=data.used+data.reserve
   ui.used.textContent=((data.used+data.reserve)/1e9).toFixed(3)+' GB'
   ui.checked.textContent=data.checked?'含预留 · '+date(data.checked)+' 核对':'含预留 · 尚未核对'
@@ -55,62 +62,132 @@ function copy(token){
   const url=location.origin+'/view.html#'+token
   return navigator.clipboard.writeText(url).then(()=>message('已复制分享链接'),()=>prompt('请复制分享链接',url))
 }
-function options(row){
-  const model=row.id
-  const action=(label,fn,cls)=>button(label,()=>{ui.options.close();return fn()},cls)
-  const change=async(op,args={})=>update(await request(op,{model,...args}))
-  const menu=ui.options.querySelector('div')
-  ui.options.querySelector('h2').textContent=row.name
-  menu.replaceChildren()
-  if(row.state==='ready'&&!row.problem){
-    menu.append(action('下载模型',async()=>{
-      const {url}=await request('download',{model})
-      const response=await fetch(url)
-      if(!response.ok)throw Error('下载失败，请重试')
-      const link=element('a','')
-      link.href=URL.createObjectURL(await response.blob())
-      link.download=row.name+'.lung3d'
-      link.click()
-      setTimeout(()=>URL.revokeObjectURL(link.href),60000)
-    }),action('重命名',()=>{
-      const name=prompt('名称会在分享页显示',row.name)
-      if(name!==null)return change('rename',{name})
-    }))
-    if(row.token)menu.append(action('撤销分享',()=>{
-      if(confirm('停止发放新授权？已签发的读取地址最长还可使用 5 分钟。'))return change('revoke')
-    }))
-    menu.append(action(row.token?'重新生成链接':'开启分享',()=>{
-      if(!row.token||confirm('重新生成后旧链接将失效，继续吗？'))return change('rotate')
-    }))
+function rename(row,label){
+  const input=element('input','','edit')
+  input.value=row.name
+  input.maxLength=100
+  input.setAttribute('aria-label','修改模型名称')
+  label.replaceWith(input)
+  input.focus()
+  input.select()
+  input.onkeydown=e=>{
+    if(e.isComposing)return
+    if(e.key==='Escape')input.value=row.name
+    if(e.key==='Enter'||e.key==='Escape')input.blur()
   }
-  menu.append(action('删除模型',()=>{
+  input.onblur=()=>{
+    const name=input.value.trim()
+    input.replaceWith(label)
+    if(!name||name===row.name)return
+    run(async()=>{
+      update(await request('rename',{model:row.id,name}))
+      message('名称已更新')
+    },label)
+  }
+}
+async function saveFile(row,control){
+  const file=await request('download',{model:row.id})
+  const blob=await downloadBlob(file,(loaded,total)=>{
+    control.textContent=total?Math.floor(loaded/total*100)+'%':'下载中'
+  })
+  const link=element('a','')
+  link.href=URL.createObjectURL(blob)
+  link.download=row.name+'.lung3d'
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),60000)
+}
+function closeMenus(){
+  for(const menu of ui.rows.querySelectorAll('.expanded')){
+    menu.classList.remove('expanded')
+    menu.querySelector('.toggle').setAttribute('aria-expanded','false')
+  }
+}
+document.addEventListener('click',e=>{if(!e.target.closest('.actions'))closeMenus()})
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){
+    ui.rows.querySelector('.expanded .toggle')?.focus()
+    closeMenus()
+  }
+})
+function actionsFor(row){
+  const model=row.id
+  const actions=element('div','','actions')
+  const menu=element('div','','menu')
+  const toggle=element('button','操作','toggle')
+  toggle.setAttribute('aria-expanded','false')
+  toggle.onclick=()=>{
+    const open=!actions.classList.contains('expanded')
+    closeMenus()
+    actions.classList.toggle('expanded',open)
+    toggle.setAttribute('aria-expanded',String(open))
+    if(open){
+      const {top,bottom}=toggle.getBoundingClientRect()
+      menu.classList.toggle('above',bottom+menu.offsetHeight>innerHeight&&top>menu.offsetHeight)
+    }
+  }
+  const action=(label,fn,cls)=>{
+    const control=button(label,async()=>{
+      closeMenus()
+      try{await fn(control)}finally{control.textContent=label}
+    },cls)
+    menu.append(control)
+  }
+  const change=async op=>update(await request(op,{model}))
+  if(row.state==='pending')action('确认上传',()=>change('finish'))
+  else if(!row.problem){
+    action('查看',()=>window.open('/view.html#admin/'+model,'_blank','noopener'))
+    action('下载',control=>saveFile(row,control))
+    action(row.token?'重新生成链接':'生成分享链接',async()=>{
+      if(row.token&&!confirm('重新生成后，旧链接将失效。已签发的下载地址最长仍可使用 5 分钟。继续吗？'))return
+      await change('rotate')
+      message('已生成新链接，可点击「复制分享链接」')
+    })
+    if(row.token)action('复制分享链接',()=>copy(row.token))
+  }
+  action('删除模型',()=>{
     if(confirm('永久删除「'+row.name+'」并关闭分享？'))return change('delete')
-  },'danger'))
-  ui.options.showModal()
+  },'danger')
+  actions.append(toggle,menu)
+  return actions
+}
+const headers=document.querySelectorAll('[data-sort]')
+const names=new Intl.Collator('zh',{numeric:true})
+let sortKey='created',direction=-1
+for(const header of headers){
+  header.onclick=()=>{
+    const key=header.dataset.sort
+    direction=key===sortKey?-direction:key==='name'?1:-1
+    sortKey=key
+    render()
+  }
 }
 function render(){
   const query=ui.search.value.trim().toLowerCase()
   const rows=entries.filter(r=>r.name.toLowerCase().includes(query))
-  rows.sort(({name:(a,b)=>a.name.localeCompare(b.name,'zh'),date:(a,b)=>b.created-a.created,size:(a,b)=>b.size-a.size})[ui.sort.value])
+  for(const header of headers){
+    const active=header.dataset.sort===sortKey
+    if(active)header.dataset.direction=direction===1?'asc':'desc'
+    else delete header.dataset.direction
+    const order=direction===1?'升序':'降序'
+    header.setAttribute('aria-label',header.textContent+(active?'，当前'+order+'，点击反向排序':'，点击排序'))
+  }
+  rows.sort((a,b)=>direction*(sortKey==='name'?names.compare(a.name,b.name):a[sortKey]-b[sortKey]))
   ui.rows.replaceChildren()
   ui.empty.textContent=rows.length?'':entries.length?'没有匹配的模型':'暂无模型，上传已脱敏的 .lung3d 文件开始分享。'
   for(const row of rows){
-    const line=element('div','','grid'),title=element('b',row.name),actions=element('div','','actions')
+    const line=element('div','','grid'),title=element('div','','title')
+    const label=element('button',row.name,'modelName')
+    label.title='点击重命名'
+    label.onclick=()=>rename(row,label)
+    title.append(label)
     if(row.problem)title.append(element('small',row.problem))
-    else if(row.state==='pending'){
-      title.append(element('small','待确认 · 空间已预留'))
-      actions.append(button('确认上传',async()=>update(await request('finish',{model:row.id}))))
-    }else{
-      actions.append(button('查看',()=>window.open('/view.html#admin/'+row.id,'_blank','noopener')))
-      if(row.token)actions.append(button('复制链接',()=>copy(row.token)))
-      else title.append(element('small','分享已关闭'))
-    }
-    actions.append(button('更多',()=>options(row)))
-    line.append(title,element('span',(row.size/1e6).toFixed(1)+' MB','details'),element('span',date(row.created),'details'),actions)
+    else if(row.state==='pending')title.append(element('small','待确认 · 空间已预留'))
+    else if(!row.token)title.append(element('small','分享已关闭'))
+    line.append(title,element('span',(row.size/1e6).toFixed(1)+' MB','details'),element('span',date(row.created),'details'),actionsFor(row))
     ui.rows.append(line)
   }
 }
-ui.search.oninput=ui.sort.onchange=render
+ui.search.oninput=render
 ui.login.onsubmit=e=>{
   e.preventDefault()
   run(async()=>{
@@ -130,7 +207,32 @@ ui.add.onclick=()=>{
   ui.upload.showModal()
 }
 ui.close.onclick=()=>ui.upload.close()
-ui.back.onclick=()=>ui.options.close()
+ui.capacity.oninput=()=>{
+  const gb=ui.capacity.valueAsNumber
+  ui.available.textContent=ui.capacity.validity.valid?Number((gb-.5).toFixed(2))+' GB':'—'
+  ui.prefError.textContent=''
+}
+ui.provider.onchange=()=>{
+  ui.qiniu.hidden=ui.provider.value!=='qiniu'
+}
+ui.settings.onclick=()=>{
+  message()
+  ui.capacity.value=capacityGB
+  ui.capacity.oninput()
+  ui.provider.value=provider==='qiniu'?'qiniu':''
+  ui.provider.onchange()
+  ui.providerNote.textContent=provider==='qiniu'?'已连接七牛云。修改连接信息后需重新部署。':'当前使用 Cloudflare R2。选择服务仅查看配置说明。'
+  ui.preferences.showModal()
+}
+ui.cancelSettings.onclick=()=>ui.preferences.close()
+ui.configure.onsubmit=e=>{
+  e.preventDefault()
+  run(async()=>{
+    update(await request('settings',{capacityGB:ui.capacity.valueAsNumber}))
+    ui.preferences.close()
+    message('模型库设置已保存')
+  },e.submitter)
+}
 ui.file.onchange=()=>ui.name.value=ui.file.files[0]?.name.replace(/\.lung3d$/i,'')||''
 function put({url,fields},file){
   return new Promise((resolve,reject)=>{
@@ -170,7 +272,8 @@ ui.send.onsubmit=e=>{
       await put(result.upload,file)
       update(await request('finish',{model:result.upload.id}))
       ui.search.value=''
-      ui.sort.value='date'
+      sortKey='created'
+      direction=-1
       render()
       ui.upload.close()
       message('已上传，分享链接可复制')

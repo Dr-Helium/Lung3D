@@ -21,7 +21,7 @@ export function storage(env=process.env,readOnly=false){
     forcePathStyle:!qiniu,credentials,maxAttempts:qiniu?1:3,
     requestChecksumCalculation:'WHEN_REQUIRED',responseChecksumValidation:'WHEN_REQUIRED'
   })
-  const base={
+  const base={provider,
     async read(Key){
       try{
         const r=await s3.send(new GetObjectCommand({Bucket,Key}))

@@ -1,3 +1,4 @@
+import {limit} from './library.mjs'
 import {createClient} from '@libsql/client/web'
 import {createCipheriv,createDecipheriv,createHash,randomBytes} from 'node:crypto'
 
@@ -12,7 +13,7 @@ const loginTable=`CREATE TABLE IF NOT EXISTS lung_login(
   singleton INTEGER PRIMARY KEY CHECK(singleton=1),until_ms INTEGER NOT NULL,
   attempts INTEGER NOT NULL,window_id TEXT NOT NULL)`
 const schema=[loginTable,
-  'CREATE TABLE lung_catalog(singleton INTEGER PRIMARY KEY CHECK(singleton=1),revision INTEGER NOT NULL,checked INTEGER NOT NULL,extra INTEGER NOT NULL,key_id TEXT NOT NULL)',
+  `CREATE TABLE lung_catalog(singleton INTEGER PRIMARY KEY CHECK(singleton=1),revision INTEGER NOT NULL,checked INTEGER NOT NULL,extra INTEGER NOT NULL,key_id TEXT NOT NULL,quota INTEGER NOT NULL DEFAULT ${limit})`,
   'CREATE TABLE lung_models(id TEXT PRIMARY KEY NOT NULL,size INTEGER NOT NULL CHECK(size>0),token_hash TEXT UNIQUE,payload TEXT NOT NULL)'
 ]
 export function catalog(client,key){
@@ -35,7 +36,7 @@ export function catalog(client,key){
   }
   const keyId=digest(secret)
   const list=[
-    {sql:'SELECT revision,checked,extra FROM lung_catalog WHERE singleton=1 AND key_id=?',args:[keyId]},
+    {sql:'SELECT revision,checked,extra,quota FROM lung_catalog WHERE singleton=1 AND key_id=?',args:[keyId]},
     'SELECT id,size,payload FROM lung_models ORDER BY rowid'
   ]
   function snapshot([meta,models]){
@@ -47,13 +48,17 @@ export function catalog(client,key){
       const {rows}=await client.execute("SELECT name FROM sqlite_master WHERE name IN ('lung_catalog','lung_models')")
       if(!rows.length){
         await client.batch([...schema,
-          {sql:'INSERT INTO lung_catalog VALUES(1,0,0,0,?)',args:[keyId]}
+          {sql:'INSERT INTO lung_catalog(singleton,revision,checked,extra,key_id) VALUES(1,0,0,0,?)',args:[keyId]}
         ],'write')
         return
       }
       // Do not recreate missing tables or silently reset an existing catalog.
-      const meta=await client.execute(list[0])
+      const meta=await client.execute({sql:'SELECT 1 FROM lung_catalog WHERE singleton=1 AND key_id=?',args:[keyId]})
       if(rows.length!==2||meta.rows.length!==1)throw Error('SQLite 目录不完整或密钥不匹配')
+      const columns=await client.execute('PRAGMA table_info(lung_catalog)')
+      if(!columns.rows.some(column=>column.name==='quota')){
+        await client.execute(`ALTER TABLE lung_catalog ADD COLUMN quota INTEGER NOT NULL DEFAULT ${limit}`)
+      }
       await client.execute(loginTable)
     },
     async loginAttempt(now,duration,limit){
@@ -88,12 +93,12 @@ export function catalog(client,key){
     async load(){
       return snapshot(await client.batch(list,'read'))
     },
-    async reserve(row,budget){
+    async reserve(row){
       // Include pending uploads and deletion holds. Check and insert under one write lock.
       const [insert,,...result]=await client.batch([
         {sql:`INSERT INTO lung_models SELECT ?,?,?,? FROM lung_catalog
-          WHERE key_id=? AND extra+(SELECT coalesce(sum(size),0) FROM lung_models)<=?`,
-          args:[...encode(row),keyId,budget-row.size]},
+          WHERE key_id=? AND extra+(SELECT coalesce(sum(size),0) FROM lung_models)<=quota-?`,
+          args:[...encode(row),keyId,row.size]},
         'UPDATE lung_catalog SET revision=revision+1 WHERE changes()=1',
         ...list
       ],'write')
@@ -115,8 +120,8 @@ export function catalog(client,key){
         old.delete(row.id)
       }
       for(const id of old.keys())ops.push({sql:'DELETE FROM lung_models WHERE id=? AND '+guard,args:[id,before.revision]})
-      ops.push({sql:'UPDATE lung_catalog SET revision=revision+1,checked=?,extra=? WHERE revision=?',
-        args:[db.checked,db.extra,before.revision]})
+      ops.push({sql:'UPDATE lung_catalog SET revision=revision+1,checked=?,extra=?,quota=? WHERE revision=?',
+        args:[db.checked,db.extra,db.quota,before.revision]})
       const result=await client.batch(ops,'write')
       return result.at(-1).rowsAffected===1
     }

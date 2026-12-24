@@ -14,6 +14,7 @@ export async function recoveryPlan(store){
   if(!best)throw Error('未找到可用的备份')
   const result=empty()
   result.revision=best.revision+1
+  if(Number.isSafeInteger(best.quota)&&best.quota>0)result.quota=best.quota
   for(const row of best.items){
     if(row.state!=='ready'||!/^[\w-]{32}$/.test(row.id)||!Number.isSafeInteger(row.size)||typeof row.name!=='string')continue
     const file='models/'+row.id+'.lung3d'

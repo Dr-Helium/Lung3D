@@ -3,6 +3,8 @@ header small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:no
 header button{white-space:nowrap}
 #home{--accent:var(--a);display:block;overflow-wrap:anywhere}
 #home p{margin:0 auto 16px}
+#home progress{display:block;margin:0 auto 10px;width:min(340px,88%);height:10px;accent-color:var(--a)}
+#home .dim{font-variant-numeric:tabular-nums}
 #ct{touch-action:none}
 @media(max-width:760px),(max-height:540px) and (pointer:coarse){
  header{height:46px;gap:9px;padding:0 12px}

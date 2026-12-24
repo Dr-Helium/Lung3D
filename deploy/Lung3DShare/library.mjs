@@ -2,9 +2,10 @@ import {randomBytes} from 'node:crypto'
 import {maxArchiveBytes} from '../../packages/format/javascript/zip.mjs'
 import {conflict} from './storage.mjs'
 
-export const limit=9_500_000_000
+const margin=500_000_000
+export const limit=10e9-margin
 export const index='system/index.json'
-export const empty=()=>({version:1,revision:0,items:[],checked:0,extra:0})
+export const empty=()=>({version:1,revision:0,quota:limit,items:[],checked:0,extra:0})
 const id=()=>randomBytes(24).toString('base64url')
 const key=row=>'models/'+row.id+'.lung3d'
 const backup=n=>'system/backup-'+n+'.json'
@@ -20,7 +21,7 @@ function title(name){
 function usage(db){return db.extra+db.items.reduce((sum,r)=>sum+r.size,0)}
 function summary(db,store){
   return {items:db.items.filter(r=>r.state!=='removed'),checked:db.checked,
-    used:usage(db),limit,reserve:store.catalog?0:overhead}
+    used:usage(db),limit:db.quota??limit,capacityGB:((db.quota??limit)+margin)/1e9,provider:store.provider,reserve:store.catalog?0:overhead}
 }
 async function load(store){
   const data=store.catalog?{value:await store.catalog.load(),etag:'sqlite'}:await store.read(index)
@@ -57,9 +58,9 @@ async function cleanup(store,db){
 }
 async function download(store,row){
   if(row?.state!=='ready'||row.problem)fail(404,'模型不可用或分享链接已撤销')
-  return {name:row.name,url:await store.download(key(row))}
+  return {name:row.name,size:row.size,url:await store.download(key(row))}
 }
-export async function library(store,{op,model,name,size,token},uploadEnabled=false){
+export async function library(store,{op,model,name,size,token,capacityGB},uploadEnabled=false){
   if(op==='share'&&!(typeof token==='string'&&/^[\w-]{32}$/.test(token)))fail(404,'分享链接无效或已撤销')
   if(op==='share'&&store.catalog)return download(store,await store.catalog.find(token))
   if(store.catalog&&(op==='view'||op==='download')){
@@ -75,7 +76,7 @@ export async function library(store,{op,model,name,size,token},uploadEnabled=fal
     const grant=await store.upload(key(item),size)
     upload={id:item.id,...(typeof grant==='string'?{url:grant}:grant)}
     if(store.catalog){
-      const db=await store.catalog.reserve(item,limit)
+      const db=await store.catalog.reserve(item)
       if(!db)fail(413,'空间不足，已计入在途上传与目录预留')
       return {...summary(db,store),upload}
     }
@@ -88,11 +89,16 @@ export async function library(store,{op,model,name,size,token},uploadEnabled=fal
       return download(store,row)
     }
     const before=structuredClone(db)
-    if(op==='check'||op==='reserve'||(op==='cleanup'&&store.catalog)){
+    if(op==='settings'){
+      const bytes=Math.round(capacityGB*1e9)
+      if(!Number.isSafeInteger(bytes)||bytes<=margin||bytes/1e9!==capacityGB)fail(400,'容量必须大于 0.5 GB')
+      db.quota=bytes-margin
+      if(usage(db)+(store.catalog?0:overhead)>db.quota)fail(400,'可用限额不能低于当前已用及预留容量')
+    }else if(op==='check'||op==='reserve'||(op==='cleanup'&&store.catalog)){
       await cleanup(store,db)
       if(!store.catalog||op==='check')await reconcile(store,db)
       if(op==='reserve'){
-        if(usage(db)+overhead+size>limit)fail(413,'空间不足，已计入在途上传与目录预留')
+        if(usage(db)+overhead+size>(db.quota??limit))fail(413,'空间不足，已计入在途上传与目录预留')
         db.items.push(item)
       }
     }else{
@@ -105,8 +111,8 @@ export async function library(store,{op,model,name,size,token},uploadEnabled=fal
         if(await store.size(key(row))!==row.size)fail(409,'文件大小不符，请删除后重新上传')
         row.state='ready'
         row.token=id()
-      }else if(row.state!=='ready')fail(409,'上传未完成')
-      else if(op==='rename')row.name=title(name)
+      }else if(op==='rename')row.name=title(name)
+      else if(row.state!=='ready')fail(409,'上传未完成')
       else if(op==='revoke')delete row.token
       else if(op==='rotate')row.token=id()
       else fail(400,'未知操作')

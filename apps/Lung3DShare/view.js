@@ -1,3 +1,4 @@
+import {downloadBlob} from './download.js'
 import {browserViewer} from '../web/browser.js'
 import {request} from './request.js'
 const el=id=>document.getElementById(id)
@@ -9,7 +10,12 @@ const retry=document.createElement('button')
 retry.textContent='重新加载'
 retry.onclick=()=>location.reload()
 retry.hidden=true
-home.append(info,retry)
+const bar=document.createElement('progress')
+bar.hidden=true
+bar.setAttribute('aria-label','模型下载进度')
+const stats=document.createElement('div')
+stats.className='dim'
+home.append(info,bar,stats,retry)
 const title=document.querySelector('header small')
 title.textContent=''
 document.querySelector('header strong').textContent='Lung3DShare'
@@ -55,19 +61,29 @@ async function open(){
   info.textContent='正在获取模型…'
   const code=location.hash.slice(1)
   const load=browserViewer(()=>location.reload())
-  const {url,name}=await (code.startsWith('admin/')?request('view',{model:code.slice(6)}):request('share',{token:code}))
+  const {url,name,size}=await (code.startsWith('admin/')?request('view',{model:code.slice(6)}):request('share',{token:code}))
   title.textContent=name
   document.title=name+' · Lung3DShare'
   info.textContent='正在下载 '+name+'…'
-  const response=await fetch(url,{cache:'no-store',credentials:'omit'})
-  if(!response.ok)throw Error('下载失败，请重新加载')
-  const blob=await response.blob()
+  bar.hidden=false
+  const blob=await downloadBlob({url,size},(loaded,total)=>{
+    const mb=n=>(n/1e6).toFixed(1)
+    if(total){
+      bar.max=total
+      bar.value=loaded
+      stats.textContent=Math.floor(100*bar.position)+'% · '+mb(loaded)+' / '+mb(total)+' MB'
+    }else stats.textContent=mb(loaded)+' MB'
+  })
+  bar.hidden=true
+  stats.textContent=''
   info.textContent='正在打开模型…'
   retry.hidden=false
   await load(blob)
 }
 window.addEventListener('hashchange',()=>location.reload())
 open().catch(e=>{
-  info.textContent=e.status?e.message:'无法加载模型，请检查网络与 WebGL 支持'
+  bar.hidden=true
+  stats.textContent=''
+  info.textContent=e.status||e.message?.startsWith('下载')?e.message:'无法加载模型，请检查网络与 WebGL 支持'
   retry.hidden=false
 })

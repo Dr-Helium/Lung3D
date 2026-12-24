@@ -15,18 +15,22 @@
 </form>
 <section id="library" hidden>
   <div class="line"><h1>模型库 <small id="total"></small></h1>
-    <button class="primary" id="add">＋ 上传模型</button></div>
+    <button id="settings">设置</button><button class="primary" id="add">＋ 上传模型</button></div>
   <div id="storage">
-    <div><b id="used"></b><span> / 9.5 GB</span>　<small id="checked"></small></div>
-    <meter id="meter" min="0" max="9500000000" high="8500000000" optimum="0" aria-label="已占容量"></meter>
+    <div><b id="used"></b><span id="quota"></span>　<small id="checked"></small></div>
+    <meter id="meter" min="0" optimum="0" aria-label="已占容量"></meter>
     <div><button id="check">核对容量</button><button id="test">测试连接</button></div>
   </div>
   <div class="tools">
     <input type="search" id="search" aria-label="搜索模型" placeholder="搜索模型名称">
-    <select id="sort" aria-label="排序"><option value="date">最新上传</option><option value="name">按名称</option><option value="size">最大文件</option></select>
     <button id="refresh">刷新</button>
   </div>
-  <div class="grid labels"><span>模型名称</span><span>大小</span><span>上传时间</span><span>操作</span></div>
+  <div class="grid labels" role="group" aria-label="模型排序">
+    <button data-sort="name">模型名称</button>
+    <button data-sort="size">大小</button>
+    <button data-sort="created">上传时间</button>
+    <span>操作</span>
+  </div>
   <div id="rows"></div>
   <p id="empty"></p>
 </section>
@@ -41,7 +45,31 @@
     <footer><button type="button" id="close">取消</button><button class="primary">上传</button></footer>
   </form>
 </dialog>
-<dialog id="options"><h2></h2><div></div><button id="back">关闭</button></dialog>
+<dialog id="preferences" aria-labelledby="prefTitle">
+  <form id="configure">
+    <h2 id="prefTitle">模型库设置</h2>
+    <label for="capacity">最大存储容量</label>
+    <div class="unit"><input id="capacity" type="number" min="0.51" step="0.01" inputmode="decimal" required><span>GB</span></div>
+    <p>预留 0.5 GB，模型库可用 <strong id="available"></strong></p>
+    <label for="provider">存储服务</label>
+    <select id="provider">
+      <option value="">选择存储服务查看配置说明</option>
+      <option value="qiniu">七牛云 Kodo</option>
+    </select>
+    <section id="qiniu" hidden>
+      <h3>七牛云配置说明</h3>
+      <ol>
+        <li>创建华东浙江的私有空间，允许本站域名跨域访问 GET、HEAD、POST 和 Content-Type 请求头。</li>
+        <li>在 Vercel 生产环境设置 <code>STORAGE_PROVIDER=qiniu</code>、<code>QINIU_REGION=cn-east-1</code> 和空间名 <code>QINIU_BUCKET</code>。</li>
+        <li>分别配置读写凭据 <code>QINIU_WRITE_KEY</code>、<code>QINIU_WRITE_SECRET</code> 和只读凭据 <code>QINIU_READ_KEY</code>、<code>QINIU_READ_SECRET</code>。</li>
+        <li>运行 <code>npm run share:qiniu</code> 验收。通过后设置 <code>QINIU_UPLOAD_VERIFIED=yes</code>，重新部署并测试连接。</li>
+      </ol>
+    </section>
+    <p id="providerNote"></p>
+    <p id="prefError" role="alert"></p>
+    <footer><button type="button" id="cancelSettings">取消</button><button class="primary">保存设置</button></footer>
+  </form>
+</dialog>
 </main>
 <script src="/admin.js"></script>
 </html>
