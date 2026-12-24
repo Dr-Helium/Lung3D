@@ -33,7 +33,7 @@ meter::-webkit-meter-optimum-value{background:#00887e}
 #storage button:hover,.actions button:hover{background:#e0f2ef}
 .tools{margin-bottom:18px}
 .tools input{max-width:400px;margin-right:auto}
-.grid{display:grid;grid-template-columns:minmax(0,1fr) 94px 152px 384px;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #dfe7ec;background:white}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 94px 152px 410px;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #dfe7ec;background:white}
 .labels{background:#e9eff3;border-radius:8px 8px 0 0;padding-block:0}
 .labels button{display:flex;align-items:center;gap:5px;height:44px;padding:0;border:0;background:transparent;font-weight:550}
 .labels button:hover,.labels [data-direction]{color:#006e68}
@@ -107,3 +107,9 @@ progress{width:100%;accent-color:#007e73}
  .actions{gap:0}
  #login,dialog{padding:22px}
 }
+
+#card{display:block;width:100%;border:1px solid #dbe4eb;border-radius:9px}
+#wechat footer{margin-top:10px}
+#wechat footer>*{flex:1;text-align:center;margin:0}
+#saveCard{color:#006e68;text-decoration:none;border:1px solid #cbd6de;border-radius:7px;padding:9px}
+#saveCard:hover{background:#e7f4f4}

@@ -23,6 +23,7 @@
     "@libsql/client": "^0.18.0",
     "esbuild": "^0.28.2",
     "playwright-core": "^1.66.1",
+    "qrcode-generator": "^2.0.4",
     "three": "^0.170.0"
   }
 }

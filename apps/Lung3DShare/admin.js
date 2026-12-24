@@ -1,3 +1,4 @@
+import {makeCard} from './card.js'
 import {downloadBlob} from './download.js'
 import {request} from './request.js'
 import {openArchive} from '../../packages/format/javascript/archive.mjs'
@@ -19,6 +20,7 @@ function signedIn(ok){
     entries=[]
     ui.rows.replaceChildren()
     ui.preferences.close()
+    ui.wechat.close()
     ui.upload.close()
     ui.login.reset()
   }
@@ -59,9 +61,27 @@ function update(data){
   render()
 }
 async function refresh(op='list'){update(await request(op))}
-function copy(token){
-  const url=location.origin+'/#'+token
-  return navigator.clipboard.writeText(url).then(()=>message('已复制分享链接'),()=>prompt('请复制分享链接',url))
+ui.closeCard.onclick=()=>ui.wechat.close()
+ui.wechat.onclose=()=>{
+  ui.card.removeAttribute('src')
+  ui.saveCard.removeAttribute('href')
+  ui.sendLink.onclick=null
+}
+function wechat(url){
+  ui.saveCard.href=ui.card.src=makeCard(url,document.querySelector('header img'))
+  const data={title:'肺部三维重建模型 · Lung3DShare',url}
+  ui.sendLink.hidden=!navigator.share||(navigator.canShare&&!navigator.canShare(data))
+  ui.sendLink.onclick=async()=>{
+    try{await navigator.share(data)}
+    catch(error){
+      if(error.name!=='AbortError')ui.sendLink.hidden=true
+    }
+  }
+  ui.wechat.showModal()
+}
+function copy(url){
+  if(!navigator.clipboard)return prompt('请复制链接',url)
+  return navigator.clipboard.writeText(url).then(()=>message('已复制链接'),()=>prompt('请复制链接',url))
 }
 function rename(row,label){
   const input=element('input','','edit')
@@ -136,16 +156,20 @@ function actionsFor(row){
   const change=async op=>update(await request(op,{model}))
   if(row.state==='pending')action('确认上传',()=>change('finish'))
   else if(!row.problem){
-    action('查看',()=>window.open('/#admin/'+model,'_blank','noopener'))
+    const url=row.token?location.origin+'/#'+row.token:null
+    action('查看',()=>window.open(url||'/#admin/'+model,'_blank','noopener'))
     action('下载',control=>saveFile(row,control))
-    action(row.token?'重新生成链接':'生成分享链接',async()=>{
-      if(row.token&&!confirm('重新生成后，旧链接将失效。已签发的下载地址最长仍可使用 5 分钟。继续吗？'))return
+    action(row.token?'更新链接':'生成链接',async()=>{
+      if(row.token&&!confirm('更新后，旧链接将失效。已签发的下载地址最长仍可使用 5 分钟。继续吗？'))return
       await change('rotate')
-      message('已生成新链接，可点击「复制分享链接」')
+      message('已生成新链接，可点击「复制链接」')
     })
-    if(row.token)action('复制分享链接',()=>copy(row.token))
+    if(url){
+      action('复制链接',()=>copy(url))
+      action('分享到微信',()=>wechat(url))
+    }
   }
-  action('删除模型',()=>{
+  action('删除',()=>{
     if(confirm('永久删除「'+row.name+'」并关闭分享？'))return change('delete')
   },'danger')
   actions.append(toggle,menu)

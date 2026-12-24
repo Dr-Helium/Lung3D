@@ -3,7 +3,11 @@
 <meta charset="utf-8">
 <!--policy-->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Lung3DShare</title>
+<title>肺部三维重建模型 · Lung3DShare</title>
+<meta name="description" content="在线查看肺部三维模型与 CT 切片">
+<meta property="og:title" content="肺部三维重建模型 · Lung3DShare">
+<meta property="og:description" content="在线查看肺部三维模型与 CT 切片">
+<meta property="og:image" content="/lung.png">
 <link rel="icon" type="image/png" sizes="256x256" href="/lung.png">
 <link rel="apple-touch-icon" href="/lung.png">
 <body>
@@ -39,6 +43,14 @@
   <p id="empty"></p>
 </section>
 <div id="status" role="status">正在连接…</div>
+<dialog id="wechat" aria-labelledby="wechatTitle">
+  <h2 id="wechatTitle">分享到微信</h2>
+  <img id="card" alt="肺部三维重建模型分享二维码">
+  <p>用微信扫码后，点右上角「…」转发给朋友。也可以保存卡片，发到微信后长按识别二维码。</p>
+  <p>持有链接或二维码的人都能查看完整 CT 和标记，请仅分享给授权人员。</p>
+  <button id="sendLink" class="primary">分享链接，选择微信</button>
+  <footer><a id="saveCard" download="Lung3DShare.png">保存卡片</a><button id="closeCard">关闭</button></footer>
+</dialog>
 <dialog id="upload">
   <form id="send">
     <h2>上传模型</h2>
