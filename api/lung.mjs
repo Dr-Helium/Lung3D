@@ -27,7 +27,7 @@ export function handler(env,connect=storage){
       if(op==='share')return send(await library(models(true),req.body))
       const session=auth(env)
       if(op==='logout'||op==='login'){
-        if(op==='login')await session.login(connect(env),req.body)
+        if(op==='login')await session.login(models(),req.body)
         res.setHeader('Set-Cookie',session.cookie(op==='login'))
         return send({ok:true})
       }
@@ -36,7 +36,7 @@ export function handler(env,connect=storage){
       if(op==='test'){
         const reader=connect(env,true)
         if(store.catalog){
-          const db=await store.catalog.load()
+          const [db]=await Promise.all([store.catalog.load(),store.catalog.testLogin()])
           const model=db.items.find(row=>row.state==='ready'&&!row.problem)
           if(model){
             const key='models/'+model.id+'.lung3d'

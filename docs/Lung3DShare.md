@@ -4,12 +4,12 @@
 
 ## 可选的 SQLite 目录
 
-在 Vercel Marketplace 连接 [Turso Cloud](https://vercel.com/marketplace/tursocloud/database)，使用独立的空数据库，尽量靠近 Vercel 函数区域。只给 Production 配置凭据。模型仍在原私有桶，登录限流继续使用桶内的 system/login.json。数据库每个模型一行，明文保存随机 ID、字节数和分享令牌摘要，名称、原令牌和其他记录内容使用 AES-256-GCM 加密。访客按摘要查一行。
+在 Vercel Marketplace 连接 [Turso Cloud](https://vercel.com/marketplace/tursocloud/database)，使用独立的空数据库，尽量靠近 Vercel 函数区域。只给 Production 配置凭据。模型仍在原私有桶，登录限流使用 SQLite 的 lung_login 表。全站共用 5 分钟 10 次的额度，成功登录后清零。首次切换时从零计数，不导入旧计数。生产构建自动补建该表。确认旧版已停用后，SQLite 模式不再依赖桶内的 system/ 文件。数据库每个模型一行，明文保存随机 ID、字节数和分享令牌摘要，名称、原令牌和其他记录内容使用 AES-256-GCM 加密。访客按摘要查一行。
 
 1. 使用空目录和已通过验收的专用私有桶。确认 Production 已注入 TURSO_DATABASE_URL 和 TURSO_AUTH_TOKEN。添加 LUNG_CATALOG_KEY（用 `openssl rand -hex 32` 生成，单独安全备份）和 LUNG_CATALOG=sqlite。后续部署始终保留同一密钥。
 2. 确认 Vercel 系统变量 VERCEL_ENV 可用，部署新版。生产构建首次创建空表，后续部署仅检查已有表和密钥。日志应出现「SQLite 目录已就绪」。不会读取或导入旧 JSON 目录。启用后不要切回旧目录，以免恢复旧链接。
 3. 登录后点击「测试连接」和「核对容量」，再开始上传。为数据库单独配置备份。
-4. 日常刷新和上传预留不列举存储桶。SQLite 在同一写事务里汇总文件字节数并预留容量，计入在途上传、删除保留期、上次核对发现的额外占用和系统预留。完成上传仍核实单个文件的实际大小。专用桶应只经本应用写入。桶外部变更、清理失败或删除保留期结束后，点击「核对容量」重新盘点和释放预留。
+4. 日常刷新和上传预留不列举存储桶。SQLite 在同一写事务里汇总文件字节数并预留容量，计入在途上传、删除保留期、上次核对发现的额外占用（包括残留的旧目录文件）。完成上传仍核实单个文件的实际大小。专用桶应只经本应用写入。桶外部变更、清理失败或删除保留期结束后，点击「核对容量」重新盘点和释放预留。
 
 ## 七牛云 Kodo 部署
 

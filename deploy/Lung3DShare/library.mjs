@@ -18,9 +18,9 @@ function title(name){
   return name.trim()
 }
 function usage(db){return db.extra+db.items.reduce((sum,r)=>sum+r.size,0)}
-function summary(db){
+function summary(db,store){
   return {items:db.items.filter(r=>r.state!=='removed'),checked:db.checked,
-    used:usage(db),limit,reserve:overhead}
+    used:usage(db),limit,reserve:store.catalog?0:overhead}
 }
 async function load(store){
   const data=store.catalog?{value:await store.catalog.load(),etag:'sqlite'}:await store.read(index)
@@ -32,7 +32,7 @@ async function load(store){
 }
 async function reconcile(store,db){
   const files=await store.inventory()
-  for(const k of reserved)files.delete(k)
+  if(!store.catalog)for(const k of reserved)files.delete(k)
   for(const r of db.items){
     const k=key(r)
     const size=files.get(k)
@@ -62,6 +62,10 @@ async function download(store,row){
 export async function library(store,{op,model,name,size,token},uploadEnabled=false){
   if(op==='share'&&!(typeof token==='string'&&/^[\w-]{32}$/.test(token)))fail(404,'分享链接无效或已撤销')
   if(op==='share'&&store.catalog)return download(store,await store.catalog.find(token))
+  if(store.catalog&&(op==='view'||op==='download')){
+    if(typeof model!=='string'||!/^[-_a-zA-Z0-9]{32}$/.test(model))fail(404,'模型不可用')
+    return download(store,await store.catalog.byId(model))
+  }
   let item,upload
   if(op==='reserve'){
     if(!uploadEnabled)fail(503,'尚未通过存储直传验收，上传未开放')
@@ -71,15 +75,15 @@ export async function library(store,{op,model,name,size,token},uploadEnabled=fal
     const grant=await store.upload(key(item),size)
     upload={id:item.id,...(typeof grant==='string'?{url:grant}:grant)}
     if(store.catalog){
-      const db=await store.catalog.reserve(item,limit-overhead)
+      const db=await store.catalog.reserve(item,limit)
       if(!db)fail(413,'空间不足，已计入在途上传与目录预留')
-      return {...summary(db),upload}
+      return {...summary(db,store),upload}
     }
   }
   for(let attempt=0;attempt<6;attempt++){
     const {value:db,etag}=await load(store)
     const row=db.items.find(r=>r.state!=='removed'&&(op==='share'?r.token===token:r.id===model))
-    if(op==='list')return summary(db)
+    if(op==='list')return summary(db,store)
     if(['share','view','download'].includes(op)){
       return download(store,row)
     }
@@ -97,7 +101,7 @@ export async function library(store,{op,model,name,size,token},uploadEnabled=fal
         row.state='removed'
         delete row.token
       }else if(op==='finish'){
-        if(row.state==='ready')return summary(db)
+        if(row.state==='ready')return summary(db,store)
         if(await store.size(key(row))!==row.size)fail(409,'文件大小不符，请删除后重新上传')
         row.state='ready'
         row.token=id()
@@ -114,7 +118,7 @@ export async function library(store,{op,model,name,size,token},uploadEnabled=fal
       if(!await saveJson(store,before,db,etag))continue
     }
     if(op==='delete')return library(store,{op:store.catalog?'cleanup':'check'})
-    return {...summary(db),upload}
+    return {...summary(db,store),upload}
   }
   fail(409,'目录正在更新，请刷新后重试')
 }

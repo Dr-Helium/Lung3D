@@ -7,6 +7,23 @@ export async function hashPassword(password){
   const salt=randomBytes(16).toString('hex')
   return salt+':'+(await derive(password,salt)).toString('hex')
 }
+async function countAttempt(store){
+  const now=Date.now(),duration=300000,limit=10
+  if(store.catalog){
+    const windowId=await store.catalog.loginAttempt(now,duration,limit)
+    if(!windowId)fail(429,'尝试次数过多，请稍后再试')
+    return ()=>store.catalog.clearLogin(windowId)
+  }
+  const key='system/login.json'
+  const old=await store.read(key)
+  const guard=old?.value.until>now?old.value:{until:now+duration,count:0}
+  if(++guard.count>limit)fail(429,'尝试次数过多，请稍后再试')
+  try{await store.write(key,guard,old?.etag)}catch(e){
+    if(conflict(e))fail(429,'请稍后重试')
+    throw e
+  }
+  return ()=>store.remove(key)
+}
 export function auth(env){
   const {ADMIN_USER:user,ADMIN_HASH:hash,SESSION_SECRET:secret}=env
   if(!user||!(/^[a-f0-9]{32}:[a-f0-9]{64}$/.test(hash))||!secret||secret.length<32)fail(503,'请先配置管理员凭据')
@@ -21,17 +38,10 @@ export function auth(env){
       return '__Host-lung='+(active?exp+'.'+sign(exp):'')+'; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(active?28800:0)
     },
     async login(store,body){
-      const key='system/login.json'
-      const old=await store.read(key)
-      const guard=old?.value.until>Date.now()?old.value:{until:Date.now()+300000,count:0}
-      if(++guard.count>10)fail(429,'尝试次数过多，请稍后再试')
-      try{await store.write(key,guard,old?.etag)}catch(e){
-        if(conflict(e))fail(429,'请稍后重试')
-        throw e
-      }
+      const clear=await countAttempt(store)
       const [salt,digest]=hash.split(':')
       if(typeof body.password!=='string'||!timingSafeEqual(await derive(body.password,salt),Buffer.from(digest,'hex'))||user!==body.user)fail(401,'用户名或密码错误')
-      await store.remove(key)
+      await clear()
     }
   }
 }

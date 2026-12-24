@@ -25,6 +25,8 @@ test('SQLite initialization preserves existing links, encrypts names and tokens 
   const {token}=(await library(s,{op:'finish',model})).items[0]
   await s.catalog.init()
   await assert.rejects(catalog(client,'11'.repeat(32)).init())
+  const direct={...s,catalog:{byId:s.catalog.byId}}
+  for(const op of ['view','download'])assert.equal((await library(direct,{op,model})).name,reserve.name)
   const stale=await s.catalog.load()
   const raw=JSON.stringify((await client.execute('SELECT * FROM lung_models')).rows)
   assert.ok(!raw.includes(token)&&!raw.includes(reserve.name))
@@ -49,6 +51,7 @@ test('SQLite reserves atomically without listing objects and reconciles on deman
   s.objects.set('orphan',limit-50e6)
   const client=await initialize(t,s)
   await library(s,{op:'check'})
+  assert.equal((await library(s,{op:'list'})).reserve,0)
   const initial=await s.catalog.load()
   const inventory=s.inventory
   s.inventory=()=>assert.fail('unexpected inventory')
@@ -68,4 +71,35 @@ test('SQLite reserves atomically without listing objects and reconciles on deman
   s.objects.delete('orphan')
   assert.equal((await library(s,{op:'check'})).used,reserve.size)
   assert.equal((await client.execute('SELECT sum(size) AS n FROM lung_models')).rows[0].n,reserve.size)
+})
+
+test('SQLite login limits survive redeploys, expire and clear without bucket access',async t=>{
+  const s=memory()
+  const client=await initialize(t,s)
+  await client.execute('DROP TABLE lung_login')
+  const db=s.catalog
+  await db.init()
+  const attempt=now=>db.loginAttempt(now,300000,10)
+  const ids=await Promise.all(Array.from({length:12},()=>attempt(1000)))
+  assert.equal(ids.filter(Boolean).length,10)
+  await db.init()
+  assert.equal(await attempt(300999),undefined)
+  const next=await attempt(301000)
+  assert.ok(next&&next!==ids[0])
+  await db.clearLogin(ids[0])
+  assert.equal(await attempt(301001),next)
+  await db.clearLogin(next)
+  assert.notEqual(await attempt(301002),next)
+})
+
+test('SQLite rejects the eleventh login and clears the counter on success',async t=>{
+  const {auth,hashPassword}=await import('../../deploy/Lung3DShare/auth.mjs')
+  const s=memory()
+  await initialize(t,s)
+  s.remove=()=>assert.fail('unexpected object deletion')
+  const session=auth({ADMIN_USER:'admin',ADMIN_HASH:await hashPassword('test'),SESSION_SECRET:'x'.repeat(40)})
+  await assert.rejects(session.login(s,{}),{status:401})
+  await session.login(s,{user:'admin',password:'test'})
+  for(let i=0;i<10;i++)await assert.rejects(session.login(s,{}),{status:401})
+  await assert.rejects(session.login(s,{}),{status:429})
 })

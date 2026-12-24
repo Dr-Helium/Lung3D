@@ -8,7 +8,10 @@ export function connectCatalog(env){
 }
 
 const digest=token=>token?createHash('sha256').update(token).digest('hex'):null
-const schema=[
+const loginTable=`CREATE TABLE IF NOT EXISTS lung_login(
+  singleton INTEGER PRIMARY KEY CHECK(singleton=1),until_ms INTEGER NOT NULL,
+  attempts INTEGER NOT NULL,window_id TEXT NOT NULL)`
+const schema=[loginTable,
   'CREATE TABLE lung_catalog(singleton INTEGER PRIMARY KEY CHECK(singleton=1),revision INTEGER NOT NULL,checked INTEGER NOT NULL,extra INTEGER NOT NULL,key_id TEXT NOT NULL)',
   'CREATE TABLE lung_models(id TEXT PRIMARY KEY NOT NULL,size INTEGER NOT NULL CHECK(size>0),token_hash TEXT UNIQUE,payload TEXT NOT NULL)'
 ]
@@ -51,6 +54,31 @@ export function catalog(client,key){
       // Do not recreate missing tables or silently reset an existing catalog.
       const meta=await client.execute(list[0])
       if(rows.length!==2||meta.rows.length!==1)throw Error('SQLite 目录不完整或密钥不匹配')
+      await client.execute(loginTable)
+    },
+    async loginAttempt(now,duration,limit){
+      // Serialize the check and increment. Rejected attempts never extend the window.
+      const result=await client.execute({
+        sql:`INSERT INTO lung_login VALUES(1,?,1,hex(randomblob(16)))
+          ON CONFLICT(singleton) DO UPDATE SET
+            attempts=CASE WHEN until_ms<=? THEN 1 ELSE attempts+1 END,
+            window_id=CASE WHEN until_ms<=? THEN excluded.window_id ELSE window_id END,
+            until_ms=CASE WHEN until_ms<=? THEN excluded.until_ms ELSE until_ms END
+          WHERE until_ms<=? OR attempts<?
+          RETURNING window_id`,
+        args:[now+duration,now,now,now,now,limit]
+      })
+      return result.rows[0]?.window_id
+    },
+    async clearLogin(windowId){
+      await client.execute({sql:'DELETE FROM lung_login WHERE window_id=?',args:[windowId]})
+    },
+    async testLogin(){
+      await client.execute('SELECT attempts,until_ms,window_id FROM lung_login LIMIT 0')
+    },
+    async byId(id){
+      const {rows}=await client.execute({sql:'SELECT id,size,payload FROM lung_models WHERE id=?',args:[id]})
+      return rows.length?decode(rows[0]):null
     },
     async find(token){
       const {rows}=await client.execute({sql:'SELECT id,size,payload FROM lung_models WHERE token_hash=?',args:[digest(token)]})
