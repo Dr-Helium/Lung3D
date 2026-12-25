@@ -1,0 +1,39 @@
+using System.Text.Json;
+
+var dir = Directory.CreateTempSubdirectory("lung-log-");
+try
+{
+    using var log = new Diagnostics(dir.FullName, "test");
+    var pid = Environment.ProcessId;
+    const string secret = @"C:\Users\张某\private-123.dcm";
+    log.Watch(pid);
+    log.Stderr(pid, "L3D network 291");
+    log.Stderr(pid, $"L3D worker {pid}");
+    log.Stderr(pid, "L3D error RuntimeError oom inference.onnx_backend 43 0");
+    log.Stderr(pid, "L3D fallback 1");
+    log.Stderr(pid + 1, "L3D network 117");
+    log.Stderr(pid, "Traceback " + secret);
+    log.Stderr(pid, "L3D error RuntimeError " + secret);
+    log.Response(JsonSerializer.Serialize(new { meta = secret, model = secret }));
+    log.Response(JsonSerializer.Serialize(new { error = secret }));
+    log.Response(JsonSerializer.Serialize(new { percent = 65, stage = "分割肺叶 · CPU · 2/18" }));
+    log.Response(JsonSerializer.Serialize(new { percent = 66, stage = "CPU " + secret }));
+    Thread.Sleep(5500);
+    var file = Path.Combine(dir.FullName, "export.log");
+    log.Export(file);
+    var text = File.ReadAllText(file);
+    if (text.Contains("private-123") || text.Contains("张某") || text.Contains("network 117") ||
+        !text.Contains("分割肺叶 65% 2/18") || !text.Contains("RuntimeError oom") ||
+        !text.Contains("fallback 1") || !text.Contains($"inference={pid}:cpu_ms") ||
+        text.Split("sample ").Length < 5)
+        throw new Exception("Log filtering, heartbeat or export failed\n" + text);
+    log.Watch(0);
+    for (int i = 0; i < 11; ++i)
+    {
+        Thread.Sleep(5);
+        using var extra = new Diagnostics(dir.FullName, "test");
+    }
+    if (Directory.GetFiles(log.Folder, "*.log").Length != 10) throw new Exception("retention failed");
+    Console.WriteLine("Diagnostics export, filtering, heartbeat and retention passed");
+}
+finally { dir.Delete(true); }

@@ -15,7 +15,8 @@
     "share:check": "node scripts/share-check.mjs",
     "test:share:browser": "node tests/Lung3DShare/browser.mjs",
     "share:probe": "node --env-file=local/.env.qiniu scripts/share-probe.mjs",
-    "share:qiniu": "node --env-file=local/.env.qiniu scripts/qiniu-check.mjs"
+    "share:qiniu": "node --env-file=local/.env.qiniu scripts/qiniu-check.mjs",
+    "build:windows": "local/.venv/bin/python apps/windows/build.py"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1197.0",

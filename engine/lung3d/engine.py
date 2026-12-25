@@ -11,6 +11,7 @@ import archive_io
 import dicom_io
 import geometry as surfaces
 import inference
+from inference.diagnostics import emit, failure
 from archive_io import jpeg
 from dicom_io import import_grid
 from lesions import segment, refine
@@ -59,8 +60,16 @@ def encode(data):
     return base64.b64encode(data).decode()
 
 
+def log_exception():
+    if sys.platform == "win32":
+        emit("error", *failure(sys.exc_info()[1]))
+    else:
+        traceback.print_exc()
+
+
 def run():
     sys.stdout = sys.stderr
+    emit("startup", *sys.version_info[:3], *map(int, np.__version__.split(".")[:2]))
     v = data = archive = mesh = labels = original = anatomy = lobar = None
     job = None
 
@@ -72,7 +81,7 @@ def run():
                 try:
                     lobes = predict_lobes(v, meta["spacing"])
                 except Exception:
-                    traceback.print_exc()
+                    log_exception()
                     lobes = None
                 terminals = {}
                 surface = geometry(labels, meta["spacing"])
@@ -83,27 +92,34 @@ def run():
                     original = surface
                 except Exception:
                     # A missing or degenerate skeleton must not block surface review.
-                    traceback.print_exc()
+                    log_exception()
                     mesh = surface
                 if lobes is not None:
                     try:
                         from regions import regions
                         anatomy = regions(lobes, meta["spacing"], terminals, progress)
                     except Exception:
-                        traceback.print_exc()
+                        log_exception()
                     if anatomy and original:
                         try:
                             lobar = lobar_meshes(branches, lobes, meta["spacing"], progress)
                         except Exception:
-                            traceback.print_exc()
+                            log_exception()
                     del lobes
             data = package(meta, v, [], mesh, original, anatomy, lobar)
+            if sys.platform == "win32":
+                send(computeDevice=os.environ["LUNG_DEVICE"], smooth=bool(original), lobar=bool(lobar))
             send(model=encode(mesh), original=encode(original) if original else None, regions=encode(anatomy) if anatomy else None, lobar=encode(lobar) if lobar else None, size=len(data))
         except Exception as err:
-            traceback.print_exc()
+            log_exception()
             send(buildError=str(err)[:180] or "重建失败，请重试")
 
-    for line in sys.stdin:
+    lines = sys.stdin
+    if sys.platform == "win32" and os.environ.get("LUNG_PIPE") == "1":
+        from windows_input import commands
+        lines = commands(lambda: job is not None and job.is_alive())
+        emit("pipe_ready")
+    for line in lines:
         try:
             req = json.loads(line)
             op = req["op"]
@@ -123,6 +139,7 @@ def run():
             elif op == "select":
                 meta = groups[req["index"]][0]
                 v = read(path, groups[req["index"]])
+                emit("volume", v.nbytes >> 20)
                 send(meta=meta)
             elif op == "slice":
                 z = req["z"]
@@ -146,6 +163,14 @@ def run():
                 point = segment(v, meta["spacing"], req["seed"])
                 send(lesion=refine(point, labels))
             elif op == "build":
+                if sys.platform == "win32":
+                    os.environ["LUNG_DEVICE"] = str(req.get("device", "0"))
+                    try:
+                        inference.prepare_windows(root, progress)
+                    except Exception as err:
+                        log_exception()
+                        send(buildError="初始化预处理失败 · " + str(err)[:140])
+                        continue
                 job = Thread(target=reconstruct, name="reconstruction")
                 job.start()
             elif op == "save":
@@ -154,7 +179,7 @@ def run():
                 archive_io.save_model(req["path"], data, meta, req["points"], anatomy)
                 send(saved=True)
         except Exception as err:
-            traceback.print_exc()
+            log_exception()
             send(error=str(err)[:180] or "处理失败，请检查文件")
 
 

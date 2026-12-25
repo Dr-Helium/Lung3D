@@ -1,13 +1,16 @@
 # Lung3D 目录规范
 
-本文件适用于整个仓库。先读 [README.md](README.md) 了解使用流程、构建前提和模型包约定。当前可运行 Apple Silicon macOS 桌面版和静态 Web 查看器。在线子项目 Lung3DShare 使用 Vercel 和私有七牛 Kodo 或 R2，部署前需完成存储验收。Windows 原生宿主尚未实现。
+本文件适用于整个仓库。先读 [README.md](README.md) 了解使用流程、构建前提和模型包约定。当前可运行 Apple Silicon macOS 桌面版和静态 Web 查看器。在线子项目 Lung3DShare 使用 Vercel 和私有七牛 Kodo 或 R2，部署前需完成存储验收。Windows x64 使用 WinForms 和 WebView2，交叉构建后需在 Windows 实机验收。
 
 Mac 构建沿用 PyTorch MPS、原始 FP32 权重及 CPU 回退。历史方案报告归档在 `docs/experiments/`。构建和测试不依赖本地实验目录。
+
+日常以 Mac 版为开发基线，待大版本功能稳定后再集中移植 Windows。涉及 Windows 移植、打包或排障时先读 [Windows 移植复盘与验收清单](docs/windows-porting.md)，复用现有宿主、管道、超时回退及诊断机制。新增故障及回归测试同步记入该文档。
 
 ## 现有代码放在哪里
 
 | 路径 | 职责与入口 |
 | --- | --- |
+| `apps/windows/` | Windows 宿主 Program.cs，DXGI 枚举 Adapters.cs，构建 build.py，模型转换 export.py，随包自检 check.py，诊断日志 Diagnostics.cs，重建期间的管道读取见 engine/lung3d/windows_input.py，测试见 tests/windows/ 和 tests/engine/test_windows_input.py。 |
 | `apps/macos/` | macOS 宿主。入口 `Sources/main.swift`，更新检查见 `Sources/Updates.swift` 和 `tests/macos/`，应用配置 `Resources/Info.plist`，打包入口 `build.sh`。 |
 | `apps/Lung3DShare/` | 在线管理页和访客查看页。根页面由 entry.js 按地址加载 admin.js 或 view.js，共用 apps/web/browser.js 读取归档。 |
 | `api/lung.mjs` | Vercel API 入口。服务端认证、目录、恢复和对象存储适配放在 deploy/Lung3DShare/，测试放在 tests/Lung3DShare/。可选 Turso 目录见 deploy/Lung3DShare/sqlite.mjs，生产构建时由 apps/Lung3DShare/build.mjs 初始化空表。 |
@@ -15,10 +18,10 @@ Mac 构建沿用 PyTorch MPS、原始 FP32 权重及 CPU 回退。历史方案�
 | `packages/format/javascript/` | `archive.mjs` 提供 `openArchive(file)`，返回模型数据 `payload` 和按层读取 JPEG 的 `slice(z)`。`zip.mjs` 管目录索引、解压和 CRC 校验。 |
 | `tests/format/` | 合成归档测试及与 Python zipfile 的逐文件比对。 |
 | `packages/workbench/` | 共用工作区，桌面入口为 `src/desktop.js`。页面和样式在 `index.html`，交互、阅片、重建控制和浏览布局在 `src/ui.js`。 |
-| `packages/bridge/src/desktop.mjs` | `connectDesktop` 负责 WKWebView 和 WebView2 的消息收发。Windows 端仅实现了前端适配。 |
+| `packages/bridge/src/desktop.mjs` | `connectDesktop` 负责 WKWebView 和 WebView2 的消息收发。 |
 | `packages/viewer/src/` | `viewer.js` 负责 GLB 加载、三维场景、选点、图层、剖切、截线及截图。`anatomy.js` 管肺叶肺段，`lobe.mjs` 关联全肺与单叶管道网格，`depth.js` 管深度渲染，`lesion.js` 管结节表面。 |
 | `engine/lung3d/` | `engine.py` 负责消息与任务调度。`dicom_source.py` 读取 ZIP、RAR、7Z 和文件夹，`dicom_io.py` 筛选序列并读取 CT，`archive_io.py` 读写模型包，`lesions.py` 处理结节，`geometry.py` 提取表面，`tubes.py` 处理管道树及单叶分支回溯，`regions.py` 处理肺叶肺段。 |
-| `engine/lung3d/inference/` | `__init__.py` 处理重采样和归一化，`sliding_window.py` 沿 z 轴滚动融合，`pytorch.py` 执行单个图块的推理。后端需返回可写的独立 FP32 分数，融合时原地乘权重。 |
+| `engine/lung3d/inference/` | `__init__.py` 处理重采样和归一化，`sliding_window.py` 沿 z 轴滚动融合，`pytorch.py` 处理 Mac 图块，`onnx_backend.py` 处理 Windows DirectML 与 CPU 图块，`isolated.py` 隔离推理进程并处理超时。后端需返回可写的独立 FP32 分数，融合时原地乘权重。 |
 | `scripts/models/export.py` | 仅在构建时从可信训练文件导出推理配置及权重，逐张量验证。 |
 | `scripts/macos/` | `requirements.txt` 固定构建依赖，`runtime.sh` 从 `local/.venv/` 和 `models/source/` 打包 Python 与权重。另含图标生成脚本。Swift 图标工具随脚本放置。 |
 | `tests/viewer/` | 宿主消息单元测试及离线 Chrome 模型回放。 |
@@ -52,6 +55,8 @@ Mac 构建沿用 PyTorch MPS、原始 FP32 权重及 CPU 回退。历史方案�
 5. `npm run build:web` 构建独立页面。分别用 `npm run test:web -- local/samples/*.lung3d` 和 `npm run test:format -- local/samples/*.lung3d` 检查离线浏览与逐文件一致性。
 
 6. `npm run build:share` 构建独立在线前端，`npm run test:share` 验证管理逻辑，`npm run test:share:browser -- local/samples/可信模型.lung3d` 在 Chrome 拦截网络回放。部署、凭据与恢复见 [Lung3DShare](docs/Lung3DShare.md)。
+
+7. 在 Mac 执行 `npm run build:windows` 交叉构建到 `dist/windows/<版本>/`，详见 README。Windows 解压后按 apps/windows/README.txt 自检 CPU 及各显卡，并做桌面全流程验收。用 .NET 9 执行 `dotnet run --project tests/windows` 验证日志过滤、保存与导出。
 
 ## 本地数据
 

@@ -184,7 +184,12 @@ class TreeTest(unittest.TestCase):
         # Small isolated labels must not create floating tubes.
         labels[1:3, 1:3, 1:3] = 4
         original = labels.copy()
-        data = schematic(labels, spacing, lambda *_: None)
+        # The desktop path asks for segment anchors and per-lobe topology.
+        # Without these arguments, the spline calculation is skipped.
+        terminals, branches = {}, {}
+        data = schematic(labels, spacing, lambda *_: None, terminals, branches)
+        self.assertTrue(terminals[1] and terminals[3])
+        self.assertEqual(set(branches), {"PA", "PV", "Airway"})
         np.testing.assert_array_equal(labels, original)
         scene = trimesh.load(io.BytesIO(data), file_type="glb")
         self.assertEqual(set(scene.geometry), {"PA", "PV", "Airway"})

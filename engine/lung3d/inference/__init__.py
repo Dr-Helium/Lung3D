@@ -1,27 +1,66 @@
+from functools import lru_cache
 import json
+import sys
 
 import numpy as np
 
-from .pytorch import Predictor
+if sys.platform == "win32":
+    from .isolated import IsolatedPredictor
+else:
+    from .pytorch import Predictor
 from .sliding_window import blend
+from .diagnostics import emit
+
+
+@lru_cache(maxsize=2)
+def _configuration(folder):
+    return json.loads((folder / "inference.json").read_text(encoding="utf-8"))
+
+
+def prepare_windows(root, progress):
+    # Resolve native extensions and settings on the command thread before
+    # starting reconstruction. A model-only viewing session needs neither.
+    progress(1, "初始化影像处理组件")
+    emit("scipy_start")
+    from scipy.ndimage import gaussian_filter, zoom
+    emit("scipy_ready")
+    progress(1, "读取分割配置")
+    for task in (117, 291):
+        emit("config", task)
+        try:
+            _configuration(root / "weights" / f"Dataset{task}")
+        except (OSError, ValueError):
+            if task == 117:
+                raise
+            # The existing lobe pass tolerates an unavailable optional model.
+            emit("config_unavailable", task)
+    emit("prepared")
 
 
 def predict(v, spacing, task, root, progress):
     lobes = task == 291
+    emit("network", task)
     stage = "分割肺叶" if lobes else "分割血管与气道"
     progress(64 if lobes else 1, "载入肺叶分割网络" if lobes else "载入气道与血管分割网络")
     from scipy.ndimage import gaussian_filter
     from scipy.ndimage import zoom
 
     folder = root / "weights" / f"Dataset{task}"
-    q = json.loads((folder / "inference.json").read_text())
-    net = Predictor(folder, q)
+    q = _configuration(folder)
+    emit("grid", task)
+    windows = sys.platform == "win32"
+    if not windows:
+        net = Predictor(folder, q)
     scale = np.array(spacing[::-1]) / q["spacing"]
     if np.prod(np.ceil(scale * v.shape)) > 145000000:
         raise ValueError("物理范围过大，请选择胸部 CT")
+    if windows:
+        progress(64 if lobes else 1, "CT 预处理 · 高斯滤波")
     x = gaussian_filter(
         v.clip(-1200, 3000), np.array([0.32, 0.49, 0.49]) / spacing[::-1]
     )
+    if windows:
+        progress(64 if lobes else 2, "CT 预处理 · 重采样")
     x = zoom(
         x[:, ::-1, ::-1].astype("f"), scale, order=1, grid_mode=True, mode="nearest"
     )
@@ -34,21 +73,37 @@ def predict(v, spacing, task, root, progress):
     if any(n > length for length, n in zip(orig, size)):
         x = np.pad(x, [(0, max(0, n - length)) for length, n in zip(orig, size)])
 
+    percent = 65 if lobes else 3
+
     def report(done, total):
+        nonlocal percent
+        percent = (65 if lobes else 3) + (12 if lobes else 60) * done / total
         progress(
-            (65 if lobes else 3) + (12 if lobes else 60) * done / total,
+            percent,
             f"{stage} · {net.device.upper()} · {done}/{total}",
         )
 
-    lab = blend(x, size, q["classes"], net, report)
+    if windows:
+        emit("memory", x.nbytes >> 20, (q["classes"] * size[0] * x.shape[1] * x.shape[2] * 4) >> 20,
+             (q["classes"] * int(np.prod(size)) * 4) >> 20)
+        progress(percent, "分配图块内存")
+        net = IsolatedPredictor(folder, q, lambda text: progress(percent, text))
+    try:
+        lab = blend(x, size, q["classes"], net, report)
+    finally:
+        if windows:
+            net.close()
+    emit("restore", task)
     del x, net
     lab = lab[:orig[0], :orig[1], :orig[2]]
     if lobes:
         lab = np.where((lab>=10)&(lab<=14), lab-9, 0)
-    return zoom(
+    result = zoom(
         lab.astype("uint8")[:, ::-1, ::-1],
         np.array(v.shape) / orig,
         order=0,
         grid_mode=True,
         mode="nearest",
     )
+    emit("finish", task)
+    return result

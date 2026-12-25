@@ -4,7 +4,21 @@
 
 适用于 **Apple Silicon（M 系列）Mac，macOS 14 或更新版本**。安装包内含 Python 和模型权重，安装后可离线重建胸部 CT、浏览三维模型。仅供非商业研究，未经临床验证。
 
-## 安装与首次打开
+## Windows x64 测试版
+
+完整解压 `Lung3D-0.5.1-Windows-x64.zip` 到本机短路径，打开其中的 `Lung3D.exe`。面向 Windows 10/11 x64，内含 .NET、Python 和两套离线模型。系统需安装 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) 和 [Visual C++ x64 运行库](https://aka.ms/vs/17/release/vc_redist.x64.exe)。本包未签名，尚未在 Windows 实机完成验收。不要在压缩包内直接启动或单独移动 EXE。
+
+「计算设备」可选 CPU 或按编号列出的显卡。首次选专用显存最大的一张硬件适配器，无适配器时使用 CPU。NVIDIA 和 AMD 共用 [ONNX Runtime DirectML](https://onnxruntime.ai/docs/execution-providers/DirectML-ExecutionProvider.html)，需要支持 DirectX 12 的显卡和驱动。无需另装 CUDA 或 ROCm。进度文字显示推理会话使用的后端，部分算子仍可能由 CPU 执行。显卡初始化或单个图块超过 90 秒、报错或分数非有限时改用 CPU，CPU 初始化及单个图块的超时分别为 300 秒。成功重建后在 `%LOCALAPPDATA%\Lung3D\device.txt` 记录实际使用的设备，启动时按编号和名称匹配。模型转换和设备差异可能导致少量体素分类不同。
+
+**Windows R6**　启动时在鼠标所在屏幕居中打开普通窗口，默认 1440 × 900 逻辑像素，宽高分别不超过可用工作区的 90%。可手动最大化。
+
+**Windows R5**　修复肺段定位时三维样条输入与 SciPy 1.15 不兼容导致的树形生成失败。新重建完成后窗口标题会标明「平滑树形」或提示仅显示分割表面。旧包若只有原始分割表面，需要重新导入原始 CT 重建。请另存新包，保留原有标记。
+
+**Windows 故障反馈**　卡住时先等约 30 秒，让程序记录多次资源用量，再选择「帮助 → 导出本次诊断日志…」。若窗口无响应或已退出，在资源管理器地址栏输入 `%LOCALAPPDATA%\Lung3D\Logs`，根据修改时间找故障时的 `.log`。每次启动单独记录，保留最近 10 次，每份超过 2 MiB 后重新记录。日志仅存本地，包含时间、版本、显卡、推理阶段、图块计数、内存、进程累计 CPU 时间、异常分类及退出码。日志不写入原始报错文本、病例路径、影像、结节或 DICOM 头。转发前请先核对内容。
+
+可在解压目录运行 `python\python.exe -X utf8 -Bu check.py` 自检 CPU，追加空格和菜单中的设备编号可核对 DirectML 执行事件及两套模型与 CPU 的分类一致率。详见[随包说明](apps/windows/README.txt)。Windows 的「检查更新」手动打开项目发布页，请核对平台。仅供非商业研究，未经临床验证。
+
+## Mac 安装与首次打开
 
 1. 打开下载的 DMG，将 **Lung3D** 拖到 **Applications（应用程序）**。复制完成后推出磁盘映像。
 2. 在「应用程序」中双击 **Lung3D**。如果正常启动，就可以打开 DICOM 文件夹、ZIP、RAR、7Z 压缩包或 `.lung3d` 模型了。
@@ -108,12 +122,12 @@ Lung3DShare 用于把已重建的模型分享给电脑或手机用户。管理�
 
 1. 点击「选择压缩包或文件夹」，打开包含 DICOM 影像的 ZIP、RAR、7Z 或文件夹。文件夹会递归检索子目录，跳过隐藏项和符号链接，影像文件无需扩展名。
 
-   RAR 和 7Z 通过 macOS 自带的 libarchive 逐项读取，无需安装解压软件。加密、分卷或系统无法解码的压缩包请先解压，再选择文件夹。仅打开可信来源。每次最多检索 20,000 个条目，文件总大小按解压后计算，最多 8 GiB。单个文件超过 32 MB 时跳过。
+   RAR 和 7Z 通过 macOS 自带或 Windows 随包提供的 libarchive 逐项读取，无需安装解压软件。加密、分卷或系统无法解码的压缩包请先解压，再选择文件夹。仅打开可信来源。每次最多检索 20,000 个条目，文件总大小按解压后计算，最多 8 GiB。单个文件超过 32 MB 时跳过。
 
    如有多个可用 CT 序列，按序列号、层数和层距选择。当前支持标准正向轴位、等间距、单帧 CT。跳过斜位、多帧和几何不完整的序列。仅有一个可用序列时自动进入。
 
    1024 × 1024 序列超过 2.6 亿体素时，导入器逐层对 2 × 2 像素的 HU 求均值并取整，保留每一层，显示「1024 → 512」。行列间距相应加倍，原点平移至首个像素块的中心，层距不变。降采样后仍超过上限的序列会提示缩小扫描范围。小序列保留原分辨率。降采样会降低细节分辨率，核对细小结构时请保留原始 DICOM。
-2. 滚轮、上下键或滑块翻层，可切换肺窗和纵隔窗。按患者坐标从足到头编号。确认序列后点击开始重建。本地 nnU-Net Dataset117 fold 0 采用滑窗推理，优先 MPS，再选 CUDA 或 CPU。右侧显示重建阶段和进度，期间可继续翻层、切窗和局部放大。取消会结束计算进程，清空当前会话。
+2. 滚轮、上下键或滑块翻层，可切换肺窗和纵隔窗。按患者坐标从足到头编号。确认序列后点击开始重建。本地 nnU-Net Dataset117 fold 0 采用滑窗推理，Mac 优先 MPS，Windows 使用菜单选择的设备。右侧显示重建阶段和进度，期间可继续翻层、切窗和局部放大。取消会结束计算进程，清空当前会话。
 3. 重建完成后在对照或 CT 视图点击结节内部。可开启轴位血管叠加，蓝色为肺动脉、红色为肺静脉。点列表或轮廓选中目标，调整搜索半径和扩展程度，翻层核对。单击列表中的黄色名称可直接改名（最多 8 个字符），回车或点别处确认，Esc 取消，清空可恢复默认名称。点击名称下方的层数可定位到结节中心层。保存模型包时会保留名称，CT 图上仍用编号标记。× 删除。允许无标记。
 
    点击「局部放大」查看 2.5 倍轴位图。放大时默认聚焦已选中的结节，无选中目标时聚焦影像中心。拖动平移，滚轮翻层，单击选点。点击结节列表可切换目标。按 Esc 或点击「返回全图」退出放大，保留当前层和窗位。
@@ -156,7 +170,7 @@ Dataset291 fold 0 分割肺叶。肺段沿用旧 demo 的 18 区命名与配色�
 
 ## 开发
 
-目录分工、平台边界与新增文件规则见 [AGENTS.md](AGENTS.md)。当前桌面版仅提供 Apple Silicon Mac 构建。已构建的应用位于 `dist/macos/Lung3D.app`，本机示例放在 `local/samples/`。
+目录分工、平台边界与新增文件规则见 [AGENTS.md](AGENTS.md)。桌面版提供 Apple Silicon Mac 构建和 Windows x64 交叉构建。已构建的应用位于 `dist/macos/Lung3D.app`，本机示例放在 `local/samples/`。
 
 以下命令从仓库根目录执行。Web 构建只需要 Node.js 和 npm。首次安装时运行 `npm ci`，依赖应安装在本项目的 `node_modules/` 中。
 
@@ -191,6 +205,14 @@ npm test -- /path/to/ct.zip
 
 `npm test` 运行归档格式、桌面消息接口和引擎单元测试，在 macOS 上还会离线验证版本比较和每日检查逻辑。引擎测试使用已构建 App 的 Python 和仓库内的源码。完整推理测试使用两个固定测试点，需至少 334 × 245 × 181 的胸部序列。仓库不包含运行时、权重或病例。
 
+### 从 Mac 构建 Windows x64 包
+
+日常以 Mac 版为主，大版本功能稳定后再集中移植。开始前先读[Windows 移植复盘与验收清单](docs/windows-porting.md)，尤其注意 1% 停顿和树形回退。
+
+按上述步骤准备 Node.js、uv、Python 3.12 环境和可信权重，另需 .NET SDK（本机用 9.0.306，目标 net8.0-windows）、curl。运行 `npm run build:windows`，产物位于 `dist/windows/0.5.1/`。构建过程需要下载 NuGet 包、Python 嵌入版、LibArchive.Net 和 Windows wheels。只打包推理所需的 ONNX 文件及配置。
+
+默认读取 Mac 构建目录内的 weights，也可用 `LUNG_RUNTIME=/Applications/Lung3D.app/Contents/Resources npm run build:windows` 指定已安装版本。没有现成权重时从 models/source 导出。转换使用固定尺寸 FP32 图块、opset 17，分别对两个网络做合成输入对照。仅在确认本地模型与配置未变时可用 `REUSE_ONNX=1 npm run build:windows` 复用 local/windows/weights。Windows 发布前还需分别在 CPU、NVIDIA、AMD 实机验证自检、导入重建、取消、截图、未保存提醒及模型回读。
+
 ### 查看器与桌面通信
 
-工作区通过 [desktop.mjs](packages/bridge/src/desktop.mjs) 适配 WKWebView 和 WebView2。Windows 目前仅完成前端通信适配，尚无原生宿主。共享 [viewer.js](packages/viewer/src/viewer.js) 的 `loadModel` 接受 base64 或 ArrayBuffer 格式的 GLB，`createViewer` 将三维选点与截图结果回传给调用方。当前控件仍使用工作区的 HTML 结构，桌面端仍由 Python 解包 .lung3d。
+工作区通过 [desktop.mjs](packages/bridge/src/desktop.mjs) 适配 WKWebView 和 WebView2。Windows 宿主使用 WinForms 和 WebView2，文件操作与计算进程管理见 [Program.cs](apps/windows/Program.cs)。共享 [viewer.js](packages/viewer/src/viewer.js) 的 `loadModel` 接受 base64 或 ArrayBuffer 格式的 GLB，`createViewer` 将三维选点与截图结果回传给调用方。当前控件仍使用工作区的 HTML 结构，桌面端仍由 Python 解包 .lung3d。

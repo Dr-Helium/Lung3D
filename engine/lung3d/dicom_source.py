@@ -32,7 +32,8 @@ def _folders(root, wanted, report):
     entries = []
     total = count = 0
     for folder, dirs, files in os.walk(root, onerror=fail):
-        dirs[:] = [d for d in dirs if d != "__MACOSX" and not d.startswith(".")]
+        dirs[:] = [d for d in dirs if d != "__MACOSX" and not d.startswith(".")
+                   and not (sys.platform == "win32" and Path(folder, d).is_junction())]
         count += len(files) + len(dirs)
         _check_limits(count, total)
         for name in files:
@@ -75,8 +76,11 @@ def _zip(path, wanted, report):
 
 
 def _libarchive():
-    # Use the macOS system library. Never search a selected folder for code.
-    lib = C.CDLL("/usr/lib/libarchive.2.dylib" if sys.platform == "darwin" else "libarchive.so.13")
+    # Never search the selected folder for code.
+    if sys.platform == "win32":
+        lib = C.CDLL(str(Path(__file__).resolve().with_name("archive.dll")))
+    else:
+        lib = C.CDLL("/usr/lib/libarchive.2.dylib" if sys.platform == "darwin" else "libarchive.so.13")
     ptr = C.c_void_p
 
     def bind(name, result, *args):
@@ -87,7 +91,10 @@ def _libarchive():
     for name in ("read_support_format_7zip", "read_support_format_rar",
                  "read_support_format_rar5", "read_free", "entry_is_encrypted"):
         bind(name, C.c_int, ptr)
-    bind("read_open_filename", C.c_int, ptr, C.c_char_p, C.c_size_t)
+    if sys.platform == "win32":
+        bind("read_open_filename_w", C.c_int, ptr, C.c_wchar_p, C.c_size_t)
+    else:
+        bind("read_open_filename", C.c_int, ptr, C.c_char_p, C.c_size_t)
     bind("read_next_header", C.c_int, ptr, C.POINTER(ptr))
     bind("entry_pathname", C.c_char_p, ptr)
     bind("entry_filetype", C.c_uint, ptr)
@@ -109,7 +116,11 @@ def _compressed(path, wanted, report):
         for fmt in formats:
             if getattr(lib, "archive_read_support_format_" + fmt)(reader) != 0:
                 raise ValueError(UNREADABLE)
-        if lib.archive_read_open_filename(reader, os.fsencode(path), 65536) != 0:
+        if sys.platform == "win32":
+            status = lib.archive_read_open_filename_w(reader, str(path), 65536)
+        else:
+            status = lib.archive_read_open_filename(reader, os.fsencode(path), 65536)
+        if status != 0:
             raise ValueError(UNREADABLE)
         entry = C.c_void_p()
         total = count = 0

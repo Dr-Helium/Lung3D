@@ -198,7 +198,9 @@ def region_terminal(branch, xyz, c, anchors):
     # Keep the original spline for segment assignment, independent of display styling.
     xx = xyz[branch]
     t, s = sampling(xx)
-    curve = make_smoothing_spline(t, xx, lam=94)(s)
+    # SciPy 1.15 only accepts scalar observations. With fixed lambda,
+    # independent coordinate fits are equivalent to the batched spline.
+    curve = np.stack([make_smoothing_spline(t, axis, lam=94)(s) for axis in xx.T], axis=1)
     anchor = anchors.get(branch[0])
     if anchor is not None:
         curve += (anchor - curve[0]) * np.exp(-s[:, None] / 4)

@@ -81,3 +81,124 @@ class DeviceTests(TestCase):
             cpu_output.return_value = np.full_like(block, np.nan)
             with self.assertRaisesRegex(ValueError, "推理数值异常"):
                 predictor(block)
+
+
+class DirectMLTests(TestCase):
+    def setUp(self):
+        from pathlib import Path
+        from unittest.mock import MagicMock
+        from inference.onnx_backend import Predictor
+
+        self.runtime = MagicMock()
+        fake = patch.dict("sys.modules", {"onnxruntime": self.runtime})
+        fake.start()
+        self.addCleanup(fake.stop)
+        self.gpu, self.cpu = MagicMock(), MagicMock()
+        self.gpu.get_providers.return_value = ["DmlExecutionProvider", "CPUExecutionProvider"]
+        self.factory = self.runtime.InferenceSession
+        self.factory.side_effect = [self.gpu, self.cpu]
+        self.create = lambda device: Predictor(Path("unused"), dict(classes=2, patch_size=[3]*3), device)
+        self.block = np.ones((3, 3, 3), dtype="f")
+        self.scores = np.ones((1, 2, 3, 3, 3), dtype="f")
+        self.cpu.run.return_value = [self.scores]
+
+    def test_explicit_adapter_and_independent_fp32(self):
+        self.gpu.run.return_value = [self.scores]
+        model = self.create("2")
+        self.assertEqual(model.device, "DirectML 2")
+        options = self.factory.call_args.args[1]
+        self.assertFalse(options.enable_mem_pattern)
+        self.assertEqual(options.execution_mode, self.runtime.ExecutionMode.ORT_SEQUENTIAL)
+        self.assertEqual(self.factory.call_args.kwargs["providers"][0], ("DmlExecutionProvider", {"device_id": 2}))
+        scores = model(self.block)
+        scores *= 0
+        self.assertEqual(scores.dtype, np.float32)
+        self.assertTrue(self.scores.all())
+
+    def test_retry_same_patch_and_stay_on_cpu(self):
+        self.gpu.run.side_effect = RuntimeError("out of memory")
+        model = self.create("0")
+        np.testing.assert_equal(model(self.block), self.scores[0])
+        self.assertEqual(model.device, "cpu")
+        model(self.block)
+        self.gpu.run.assert_called_once()
+        self.assertEqual(self.cpu.run.call_count, 2)
+
+    def test_init_failure(self):
+        self.factory.side_effect = [RuntimeError("missing driver"), self.cpu]
+        self.assertEqual(self.create("1").device, "cpu")
+        self.assertEqual(self.factory.call_args.kwargs["providers"], ["CPUExecutionProvider"])
+
+    def test_nonfinite_and_forced_cpu(self):
+        self.gpu.run.return_value = [self.scores * np.nan]
+        model = self.create("1")
+        np.testing.assert_equal(model(self.block), self.scores[0])
+        self.factory.side_effect = [self.cpu]
+        self.cpu.run.return_value = [self.scores * np.inf]
+        with self.assertRaises(ValueError):
+            self.create("cpu")(self.block)
+        self.assertEqual(self.factory.call_args.kwargs["providers"], ["CPUExecutionProvider"])
+
+
+def _stall_gpu(pipe, buffer, folder, config, device):
+    import time
+    pipe.send(("ready", "cpu" if device == "cpu" else f"DirectML {device}"))
+    pipe.recv()
+    if device != "cpu":
+        time.sleep(30)
+        return
+    scores = np.frombuffer(buffer, np.float32).reshape(2, 3, 3, 3)
+    scores[1] = scores[0] * 2
+    pipe.send(("done", "cpu"))
+    pipe.close()
+
+
+class WorkerTimeoutTests(TestCase):
+    def test_stalled_patch_retried_and_next_network_keeps_cpu(self):
+        from inference.isolated import IsolatedPredictor
+        import os
+
+        messages = []
+        config = dict(classes=2, patch_size=[3]*3)
+        block = np.arange(27, dtype="f").reshape(3, 3, 3)
+        with patch.dict(os.environ, LUNG_DEVICE="1"), patch("inference.isolated._worker", _stall_gpu):
+            predictor = IsolatedPredictor(None, config, messages.append)
+            predictor.gpu_timeout = 2
+            try:
+                result = predictor(block)
+                np.testing.assert_array_equal(result, [block, block * 2])
+                self.assertTrue(any("DirectML 1 · 计算首个图块" in m for m in messages))
+                self.assertIn("显卡超时", predictor.device)
+                self.assertEqual(IsolatedPredictor(None, config, messages.append).adapter, "cpu")
+            finally:
+                predictor.close()
+            self.assertIsNone(predictor.process)
+
+
+def _crash_worker(pipe, buffer, folder, config, device):
+    import os
+    os._exit(17)
+
+
+class DiagnosticTests(TestCase):
+    def test_private_exception(self):
+        from inference.diagnostics import failure
+        try:
+            raise RuntimeError("out of memory: C:/Users/Patient-123/image.dcm")
+        except RuntimeError as exc:
+            record = failure(exc)
+        self.assertEqual(record[:2], ("RuntimeError", "oom"))
+        self.assertNotIn("Patient", repr(record))
+
+    def test_worker_exit_logged(self):
+        import os
+        from inference.isolated import IsolatedPredictor
+        with patch.dict(os.environ, LUNG_DEVICE="cpu"), \
+                patch("inference.isolated._worker", _crash_worker), \
+                patch("inference.isolated.emit") as emit:
+            predictor = IsolatedPredictor(None, dict(classes=2, patch_size=[3]*3), lambda _: None)
+            predictor.cpu_timeout = 5
+            with self.assertRaisesRegex(RuntimeError, "CPU 推理失败"):
+                predictor(np.zeros((3, 3, 3), dtype="f"))
+            emit.assert_any_call("exit", 17)
+            emit.assert_any_call("worker", 0)

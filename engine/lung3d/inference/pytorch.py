@@ -5,7 +5,7 @@ import numpy as np
 
 
 class Predictor:
-    def __init__(self, folder, config):
+    def __init__(self, folder, config, device=None):
         os.environ["PYTORCH_ENABLE_MPS_FALLBACK"] = "1"
         import torch
         from nnunetv2.utilities.get_network_from_plans import get_network_from_plans
@@ -19,9 +19,9 @@ class Predictor:
         weights = torch.load(folder / "network.pt", map_location="cpu", weights_only=True, mmap=True)
         self.net.load_state_dict(weights)
         self.net.eval()
-        self.device = "mps" if torch.backends.mps.is_available() else (
+        self.device = device or ("mps" if torch.backends.mps.is_available() else (
             "cuda" if torch.cuda.is_available() else "cpu"
-        )
+        ))
         try:
             self.net.to(self.device)
         except RuntimeError:
