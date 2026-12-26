@@ -4,12 +4,19 @@ Lung3D 在本机离线重建胸部 CT，支持对照查看肺血管、支气管�
 
 | 平台 | 完整安装包 | 系统要求 |
 | --- | --- | --- |
-| Mac | [下载 DMG](https://github.com/Dr-Helium/Lung3D/releases/download/v0.5.2/Lung3D-0.5.2-macOS-arm64.dmg) | Apple Silicon（M 系列），macOS 14 或更新版本 |
-| Windows | [下载 ZIP](https://github.com/Dr-Helium/Lung3D/releases/download/v0.5.2/Lung3D-0.5.2-Windows-x64.zip) | Windows 10 或 11，x64 |
+| Mac | [下载 DMG（523 MiB）](https://github.com/Dr-Helium/Lung3D/releases/download/v0.5.2/Lung3D-0.5.2-macOS-arm64.dmg) | Apple Silicon（M 系列），macOS 14 或更新版本 |
+| Windows | [下载 ZIP（477 MiB）](https://github.com/Dr-Helium/Lung3D/releases/download/v0.5.2/Lung3D-0.5.2-Windows-x64.zip) | Windows 10 或 11，x64 |
 
 [发布说明](https://github.com/Dr-Helium/Lung3D/releases/tag/v0.5.2) · [SHA-256 校验值](https://github.com/Dr-Helium/Lung3D/releases/download/v0.5.2/SHA256SUMS.txt)
 
 升级前请保存工作并退出旧版。已有的 `.lung3d` 模型可直接打开。
+
+### 核对安装包
+
+下载后运行对应命令，将输出与上方 `SHA256SUMS.txt` 中同名文件的校验值比对。若结果不一致，请停止安装。
+
+- Mac 终端运行 `shasum -a 256 ~/Downloads/Lung3D-0.5.2-macOS-arm64.dmg`
+- Windows PowerShell 运行 `Get-FileHash -Algorithm SHA256 "$HOME\Downloads\Lung3D-0.5.2-Windows-x64.zip"`
 
 ## 0.5.2 更新说明
 
@@ -45,8 +52,6 @@ Lung3D 在本机离线重建胸部 CT，支持对照查看肺血管、支气管�
 4. 打开 **苹果菜单 → 系统设置 → 隐私与安全性**，向下滚动到「安全性」，找到 Lung3D，点 **「仍要打开」**。按提示验证身份，再点「打开」。
 
 没看到「仍要打开」？请从「应用程序」再次双击 Lung3D，然后返回设置查看。若系统明确提示含有恶意软件、文件损坏或校验值不符，请停止安装。详见 [Apple 官方说明](https://support.apple.com/zh-cn/102445)。
-
-如需核对安装包，在终端运行 `shasum -a 256 ~/Downloads/Lung3D-0.5.2-macOS-arm64.dmg`，将结果与发布页的 `SHA256SUMS.txt` 比对。
 
 ### 检查更新
 
