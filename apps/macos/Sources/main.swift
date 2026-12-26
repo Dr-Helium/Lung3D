@@ -225,6 +225,13 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScript
         web.loadHTMLString(html,baseURL:nil)
         checkUpdates(manual: false)
     }
+    private func stopWorker() {
+        guard worker.isRunning else { return }
+        let pid = worker.processIdentifier
+        if getpgid(pid) == pid { kill(-pid, SIGTERM) }
+        else { worker.terminate() }
+    }
+
     func start() {
         let proc = Process(), output = Pipe()
         worker = proc
@@ -274,7 +281,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScript
         }
         if op == "reset" {
             finishSave(false)
-            if worker.isRunning { worker.terminate() }
+            stopWorker()
             start()
             return
         }
@@ -342,7 +349,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScript
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
     func applicationWillTerminate(_ notification:Notification) {
-        if worker.isRunning { worker.terminate() }
+        stopWorker()
     }
 }
 let app = NSApplication.shared

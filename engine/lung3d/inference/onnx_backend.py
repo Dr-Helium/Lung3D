@@ -6,17 +6,13 @@ import numpy as np
 
 
 class Predictor:
-    def __init__(self, folder, config, device=None, profile=None, strict=False):
+    def __init__(self, folder, config, device=None, profile=None, strict=False, threads=None):
+        self.threads = threads
         self.strict = strict
         self.profile = profile
         self.path = str(folder / "network.onnx")
         self.shape = (config["classes"], *config["patch_size"])
         device = device or os.environ.get("LUNG_DEVICE", "0")
-        self.cuda = device.startswith("cuda:")
-        if self.cuda:
-            from .cuda import cuda_ordinal
-            self._open(cuda_ordinal(device))
-            return
         if device != "cpu":
             try:
                 self._open(int(device))
@@ -34,23 +30,14 @@ class Predictor:
         if self.profile and adapter is not None:
             options.enable_profiling = True
             options.profile_file_prefix = self.profile
-        options.intra_op_num_threads = min(7, os.cpu_count() or 1)
+        options.intra_op_num_threads = self.threads or min(7, os.cpu_count() or 1)
         providers = ["CPUExecutionProvider"]
-        if adapter is not None and self.cuda:
-            providers.insert(0, ("CUDAExecutionProvider", {
-                "device_id": adapter, "use_tf32": 0, "cudnn_conv_algo_search": "HEURISTIC",
-            }))
-        elif adapter is not None:
+        if adapter is not None:
             options.enable_mem_pattern = False
             options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
             providers.insert(0, ("DmlExecutionProvider", {"device_id": adapter}))
         self.session = ort.InferenceSession(self.path, options, providers=providers)
         self.session.disable_fallback()
-        if self.cuda and adapter is not None:
-            if "CUDAExecutionProvider" not in self.session.get_providers():
-                raise RuntimeError("CUDA unavailable")
-            self.device = f"CUDA {adapter}"
-            return
         self.device = (f"DirectML {adapter}" if adapter is not None and
                        "DmlExecutionProvider" in self.session.get_providers() else "cpu")
 

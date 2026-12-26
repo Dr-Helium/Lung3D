@@ -11,7 +11,8 @@ internal sealed class Diagnostics : IDisposable
     readonly Stopwatch clock = Stopwatch.StartNew();
     readonly string path;
     readonly string header;
-    int engine, inference;
+    int engine;
+    readonly HashSet<int> inference = new();
     long lastProgress;
     bool disposed;
     public string Folder { get; }
@@ -20,7 +21,7 @@ internal sealed class Diagnostics : IDisposable
     {
         Folder = Path.Combine(profile, "Logs");
         path = Path.Combine(Folder, $"Lung3D-{DateTime.Now:yyyyMMdd-HHmmss-fff}-{Environment.ProcessId}.log");
-        header = $"Lung3D {version} R7 OS={Environment.OSVersion.Version} arch={RuntimeInformation.ProcessArchitecture} threads={Environment.ProcessorCount}";
+        header = $"Lung3D {version} OS={Environment.OSVersion.Version} arch={RuntimeInformation.ProcessArchitecture} threads={Environment.ProcessorCount}";
         Write(header);
         try
         {
@@ -63,7 +64,7 @@ internal sealed class Diagnostics : IDisposable
         lock (gate)
         {
             engine = pid;
-            inference = 0;
+            inference.Clear();
             lastProgress = clock.ElapsedMilliseconds;
             Write($"engine={pid}");
             Sample();
@@ -74,12 +75,12 @@ internal sealed class Diagnostics : IDisposable
     static readonly Regex Failure = new(
         @"\AL3D error (MemoryError|TimeoutError|ImportError|ModuleNotFoundError|FileNotFoundError|PermissionError|OSError|ValueError|RuntimeError|EOFError|BrokenPipeError|Fail|InvalidArgument|InvalidGraph|NoSuchFile|NotImplemented|RuntimeException|EPFail|Other) " +
         @"(unknown|oom|commit|dll|device_removed|device_hung|scores) " +
-        @"(engine|dicom_io|dicom_source|archive_io|inference(?:\.(?:isolated|onnx_backend|sliding_window))?|geometry|tubes|regions|lesions|other) [0-9]{1,6} -?[0-9]{1,12}\z");
+        @"(engine|dicom_io|dicom_source|archive_io|inference(?:\.(?:cpu|isolated|onnx_backend|sliding_window))?|parallel|scheduling|geometry|tubes|regions|lesions|other) [0-9]{1,6} -?[0-9]{1,12}\z");
     static readonly Regex Metric = new(
-        @"\AL3D (startup|pipe_ready|scipy_start|scipy_ready|config|config_unavailable|prepared|grid|volume|memory|worker|terminate|exit|timeout|fallback|cuda_ready|cuda_fallback|session|runtime|ready|first|inferred|restore|network|finish)(?: -?\d{1,12}){0,8}\z",
+        @"\AL3D (startup|pipe_ready|scipy_start|scipy_ready|config|config_unavailable|prepared|grid|volume|memory|worker|terminate|exit|timeout|fallback|cpu_plan|geometry_workers|session|runtime|ready|first|inferred|restore|network|finish)(?: -?\d{1,12}){0,8}\z",
         RegexOptions.CultureInvariant);
     static readonly Regex Timing = new(
-        @"\AL3D timing (scan|read|prepare|preprocess|init|infer|restore|surface|tree|regions|lobar|package|total|cached) task=(0|117|291) ms=[0-9]{1,12} backend=(none|cpu|cuda|directml) fallback=[01]\z");
+        @"\AL3D timing (scan|read|prepare|preprocess|init|infer|restore|parallel|surface|tree|regions|lobar|package|total|cached) task=(0|117|291) ms=[0-9]{1,12} backend=(none|cpu|directml) fallback=[01]\z");
     public void Stderr(int pid, string? line)
     {
         if (line == null || line.Length > 180 || (!Timing.IsMatch(line) && !Metric.IsMatch(line) && !Failure.IsMatch(line))) return;
@@ -90,9 +91,9 @@ internal sealed class Diagnostics : IDisposable
                 "startup" => "python_major_minor_patch numpy_major_minor",
                 "volume" => "CT_MB",
                 "memory" => "input_MB blend_MB patch_MB",
-                "session" => "ORT_major_minor_patch DML_available CUDA_available",
-                "cuda_ready" => "CUDA_ordinal",
-                "cuda_fallback" => "retry_DirectML_adapter",
+                "session" => "ORT_major_minor_patch DML_available",
+                "cpu_plan" => "processes threads_per_process",
+                "geometry_workers" => "processes",
                 "ready" => "adapter (-1=CPU)",
                 "timeout" => "limit_s first_patch",
                 "error" => "type reason module line winerror",
@@ -103,7 +104,9 @@ internal sealed class Diagnostics : IDisposable
             Write($"{line} {hint}");
             if (line.StartsWith("L3D worker ") && int.TryParse(line[11..], out var child))
             {
-                inference = child;
+                // Each worker announces its PID. Zero marks session teardown.
+                if (child == 0) inference.Clear();
+                else if (child > 0 && inference.Count < 8) inference.Add(child);
                 Sample();
             }
         }
@@ -118,7 +121,7 @@ internal sealed class Diagnostics : IDisposable
             var stage = root.GetProperty("stage").GetString() ?? "";
             // Only generated stage names and numeric counters, never metadata.
             string[] phases = ["检索 CT 序列", "读取轴位影像", "载入肺叶分割网络", "载入气道与血管分割网络",
-                "初始化影像处理组件", "读取分割配置", "CT 预处理", "分配图块内存", "分割肺叶", "分割血管与气道", "CPU", "DirectML", "CUDA",
+                "初始化影像处理组件", "读取分割配置", "CT 预处理", "分配图块内存", "分割肺叶", "分割血管与气道", "CPU", "DirectML", "生成肺叶与分支",
                 "生成三维表面", "提取中心线", "拟合平滑分支", "生成肺叶及估算肺段", "追踪肺叶分支", "压缩轴位影像"];
             var phase = phases.FirstOrDefault(s => stage.StartsWith(s, StringComparison.Ordinal)) ?? "progress";
             if (stage.Contains("高斯滤波")) phase += " filter";
@@ -168,7 +171,8 @@ internal sealed class Diagnostics : IDisposable
             var memory = new Memory { Size = (uint)Marshal.SizeOf<Memory>() };
             string ram = OperatingSystem.IsWindows() && GlobalMemoryStatusEx(ref memory)
                 ? $"RAM_MB={memory.Free >> 20}/{memory.Total >> 20} commit_free_MB={memory.CommitFree >> 20}" : "";
-            Write($"sample since_progress_ms={clock.ElapsedMilliseconds-lastProgress} {ram} engine={Stats(engine)} inference={Stats(inference)}");
+            var sessions = inference.Count == 0 ? "none" : string.Join(" ", inference.Select(Stats));
+            Write($"sample since_progress_ms={clock.ElapsedMilliseconds-lastProgress} {ram} engine={Stats(engine)} inference={sessions}");
         }
     }
 

@@ -536,19 +536,10 @@ def schematic(labels, spacing, progress, terminals=None, branches=None):
             raise ValueError("无有效分割")
         sizes = np.bincount(regions.ravel())[1:]
         boxes = nd.find_objects(regions)
-        lines, lengths = [], []
+        lengths = []
         topology = [] if branches is not None else None
         tips = [] if terminals is not None and c in (1, 3) else None
-        for idx in np.argsort(sizes)[::-1][:6]:
-            if sizes[idx] < max(30, sizes.max() * 0.06):
-                break
-            box = boxes[idx]
-            lines.extend(
-                centerlines(
-                    regions[box] == idx + 1, np.array([s.start for s in box]),
-                    step, c, tips, lengths, topology,
-                )
-            )
+        lines = trace_components(regions, sizes, boxes, step, c, tips, lengths, topology)
         del regions
         if not lines:
             raise ValueError("分支不足")
@@ -570,3 +561,18 @@ def schematic(labels, spacing, progress, terminals=None, branches=None):
         scene.add_geometry(mesh, node_name=name, geom_name=name)
     scene.apply_scale(0.001)
     return scene.export(file_type="glb")
+
+
+def trace_components(regions, sizes, boxes, step, c, tips, lengths, topology, offset=0):
+    lines = []
+    for idx in np.argsort(sizes)[::-1][:6]:
+        if sizes[idx] < max(30, sizes.max() * 0.06):
+            break
+        box = boxes[idx]
+        lines.extend(
+            centerlines(
+                regions[box] == idx + 1, offset + np.array([s.start for s in box]),
+                step, c, tips, lengths, topology,
+            )
+        )
+    return lines

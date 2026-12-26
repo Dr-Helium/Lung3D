@@ -10,21 +10,21 @@ import numpy as np
 from .diagnostics import emit, failure
 
 
-def _worker(pipe, buffer, folder, config, device):
+def _worker(pipe, buffer, folder, config, device, options=None):
     sys.stdout = sys.stderr
     from .onnx_backend import Predictor
 
     try:
+        if options:
+            from scheduling import configure
+            configure(options[1])
+            if sys.platform == "darwin":
+                sys.path.insert(0, str(folder.parents[1] / "cpu"))
         pipe.send(("metric", ("runtime",)))
-        if device.startswith("cuda:"):
-            from .cuda import load_runtime
-            ort = load_runtime(folder.parents[1])
-        else:
-            import onnxruntime as ort
+        import onnxruntime as ort
         pipe.send(("metric", ("session", *map(int, ort.__version__.split(".")[:3]),
-                                int("DmlExecutionProvider" in ort.get_available_providers()),
-                                int("CUDAExecutionProvider" in ort.get_available_providers()))))
-        model = Predictor(folder, config, device, strict=True)
+                                int("DmlExecutionProvider" in ort.get_available_providers()))))
+        model = Predictor(folder, config, device, strict=True, **({"threads": options[0]} if options else {}))
         scores = np.frombuffer(buffer, np.float32).reshape(model.shape)
         pipe.send(("ready", model.device))
         while pipe.recv():
@@ -45,11 +45,11 @@ class IsolatedPredictor:
     gpu_timeout = 90
     cpu_timeout = 300
 
-    def __init__(self, folder, config, status):
+    def __init__(self, folder, config, status, options=None):
+        self.options = options
         self.folder, self.config, self.status = folder, config, status
-        self.adapter = os.environ.get("LUNG_DEVICE", "0")
-        self.device = ("CUDA" if self.adapter.startswith("cuda:") else
-                       "CPU" if self.adapter == "cpu" else f"DirectML {self.adapter}")
+        self.adapter = "cpu" if options else os.environ.get("LUNG_DEVICE", "0")
+        self.device = ("CPU" if self.adapter == "cpu" else f"DirectML {self.adapter}")
         self.init_ns = 0
         self.fallback = False
         self.ctx = mp.get_context("spawn")
@@ -86,7 +86,8 @@ class IsolatedPredictor:
         self.status(f"{self.device} · 初始化分割网络")
         self.pipe, child = self.ctx.Pipe()
         proc = self.ctx.Process(target=_worker, daemon=True,
-                                args=(child, self.buffer, self.folder, self.config, self.adapter))
+                                args=(child, self.buffer, self.folder, self.config, self.adapter)
+                                + ((self.options,) if self.options else ()))
         try:
             proc.start()
             self.process = proc
@@ -97,10 +98,7 @@ class IsolatedPredictor:
         finally:
             child.close()
         self._wait("初始化网络")
-        if self.adapter.startswith("cuda:"):
-            emit("cuda_ready", int(self.device.split()[1]))
-        else:
-            emit("ready", -1 if self.adapter == "cpu" else int(self.adapter))
+        emit("ready", -1 if self.adapter == "cpu" else int(self.adapter))
 
     def close(self):
         if self.process is None:
@@ -144,15 +142,6 @@ class IsolatedPredictor:
                 if self.adapter == "cpu":
                     raise RuntimeError(f"CPU 推理失败 · {exc or '进程退出'}") from exc
                 self.fallback = self.first = True
-                if self.adapter.startswith("cuda:"):
-                    parts = self.adapter.split(":")
-                    if len(parts) == 3:
-                        emit("cuda_fallback", int(parts[1]))
-                        self.adapter = os.environ["LUNG_DEVICE"] = parts[1]
-                        self.device = f"DirectML {self.adapter}"
-                        self.status(f"CUDA 不可用，切换到 {self.device}")
-                        continue
-                    raise RuntimeError("CUDA benchmark failed") from exc
                 emit("fallback", int(self.adapter))
                 # Keep the second network on CPU for the same reconstruction.
                 self.adapter = os.environ["LUNG_DEVICE"] = "cpu"

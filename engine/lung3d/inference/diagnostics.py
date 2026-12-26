@@ -1,9 +1,12 @@
 """Bounded Windows diagnostic records. Never serialize exception text or paths."""
 import sys
+from threading import Lock
+
+_output = Lock()
 
 MODULES = ("engine", "dicom_io", "dicom_source", "archive_io", "inference",
            "inference.isolated", "inference.onnx_backend", "inference.sliding_window",
-           "geometry", "tubes", "regions", "lesions")
+           "parallel", "scheduling", "inference.cpu", "geometry", "tubes", "regions", "lesions")
 ERRORS = ("MemoryError", "TimeoutError", "ImportError", "ModuleNotFoundError",
           "FileNotFoundError", "PermissionError", "OSError", "ValueError",
           "RuntimeError", "EOFError", "BrokenPipeError", "Fail", "InvalidArgument",
@@ -13,7 +16,8 @@ ERRORS = ("MemoryError", "TimeoutError", "ImportError", "ModuleNotFoundError",
 def emit(event, *values):
     if sys.platform == "win32":
         try:
-            print("L3D", event, *values, file=sys.stderr, flush=True)
+            with _output:
+                print("L3D", event, *values, file=sys.stderr, flush=True)
         except (OSError, ValueError):
             pass
 

@@ -76,6 +76,7 @@ def build(app):
             "--python-platform", "x86_64-pc-windows-msvc", "--only-binary", ":all:", "--offline" if os.getenv("NO_RESTORE") else "--no-progress",
             "-r", here / "requirements.txt")
     shutil.copy("LICENSE", app)
+    shutil.copy(here / "THIRD-PARTY-NOTICES.txt", app / "model-viewer-notices.txt")
     shutil.copy(here / "check.py", app)
     shutil.copy(here / "benchmark.py", app)
     shutil.copy(here / "README.txt", app)

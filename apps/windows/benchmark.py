@@ -14,10 +14,10 @@ if not windows:
     root = Path(sys.executable).resolve().parents[2]
 engine = root / "engine/engine.py" if windows else root / "engine.py"
 if len(sys.argv) != 3:
-    sys.exit("benchmark.py <CT path> <cpu | DirectML index | cuda:index | mps>")
+    sys.exit("benchmark.py <CT path> <cpu | DirectML index | mps>")
 device = sys.argv[2]
-if not windows and device != "mps":
-    sys.exit("Use mps on macOS")
+if not windows and device not in ("cpu", "mps"):
+    sys.exit("Use mps or cpu on macOS")
 # Collect only structured records, never raw stderr or engine messages.
 rows = []
 digests = []
@@ -89,7 +89,7 @@ for digest in dict.fromkeys(digests):
     print(digest, "runs", digests.count(digest))
 for row in rows:
     print(row)
-expected = "cuda" if device.startswith("cuda:") else "directml" if device.isdigit() else device
+expected = "directml" if device.isdigit() else device
 inference = [r for r in rows if r.startswith("L3D timing infer ")]
 if len(inference) != 8 or any(f"backend={expected} fallback=0" not in r for r in inference):
     sys.exit("Missing network or backend changed. Discard these runs.")

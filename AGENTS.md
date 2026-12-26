@@ -11,7 +11,7 @@ Mac 构建沿用 PyTorch MPS、原始 FP32 权重及 CPU 回退。历史方案�
 | 路径 | 职责与入口 |
 | --- | --- |
 | `apps/postbench/` | Mac 与 Windows 独立后处理实验。build.py 打包，runner.py 计时与验证，cpubench.py 隔离 CPU 图块试算，kernels.py 实验算法，hardware.py 枚举核心和设备。只在测试工具内加载。 |
-| `apps/windows/` | Windows 宿主 Program.cs，DXGI 枚举 Adapters.cs，构建 build.py，模型转换 export.py，可选 CUDA 扩展 build_cuda.py，随包自检 check.py、跑分 benchmark.py，诊断日志 Diagnostics.cs，重建期间的管道读取见 engine/lung3d/windows_input.py，测试见 tests/windows/ 和 tests/engine/test_windows_input.py。 |
+| `apps/windows/` | Windows 宿主 Program.cs，关于窗口 About.cs，DXGI 枚举 Adapters.cs，构建 build.py，模型转换 export.py，随包自检 check.py、跑分 benchmark.py，诊断日志 Diagnostics.cs，重建期间的管道读取见 engine/lung3d/windows_input.py，测试见 tests/windows/ 和 tests/engine/test_windows_input.py。 |
 | `apps/macos/` | macOS 宿主。入口 `Sources/main.swift`，更新检查见 `Sources/Updates.swift` 和 `tests/macos/`，应用配置 `Resources/Info.plist`，打包入口 `build.sh`。 |
 | `apps/Lung3DShare/` | 在线管理页和访客查看页。根页面由 entry.js 按地址加载 admin.js 或 view.js，共用 apps/web/browser.js 读取归档。 |
 | `api/lung.mjs` | Vercel API 入口。服务端认证、目录、恢复和对象存储适配放在 deploy/Lung3DShare/，测试放在 tests/Lung3DShare/。可选 Turso 目录见 deploy/Lung3DShare/sqlite.mjs，生产构建时由 apps/Lung3DShare/build.mjs 初始化空表。 |
@@ -21,8 +21,8 @@ Mac 构建沿用 PyTorch MPS、原始 FP32 权重及 CPU 回退。历史方案�
 | `packages/workbench/` | 共用工作区，桌面入口为 `src/desktop.js`。页面和样式在 `index.html`，交互、阅片、重建控制和浏览布局在 `src/ui.js`。 |
 | `packages/bridge/src/desktop.mjs` | `connectDesktop` 负责 WKWebView 和 WebView2 的消息收发。 |
 | `packages/viewer/src/` | `viewer.js` 负责 GLB 加载、三维场景、选点、图层、剖切、截线及截图。`anatomy.js` 管肺叶肺段，`lobe.mjs` 关联全肺与单叶管道网格，`depth.js` 管深度渲染，`lesion.js` 管结节表面。 |
-| `engine/lung3d/` | `engine.py` 负责消息与任务调度。`dicom_source.py` 读取 ZIP、RAR、7Z 和文件夹，`dicom_io.py` 筛选序列并读取 CT，`archive_io.py` 读写模型包，`lesions.py` 处理结节，`geometry.py` 提取表面，`tubes.py` 处理管道树及单叶分支回溯，`regions.py` 处理肺叶肺段。 |
-| `engine/lung3d/inference/` | `__init__.py` 处理重采样和归一化，`sliding_window.py` 沿 z 轴滚动融合，`pytorch.py` 处理 Mac 图块，`onnx_backend.py` 处理 Windows DirectML 与 CPU 图块，`isolated.py` 隔离推理进程并处理超时。CUDA 设备映射与独立运行库见 cuda.py，双端计时见 timing.py。后端需返回可写的独立 FP32 分数，融合时原地乘权重。 |
+| `engine/lung3d/` | `engine.py` 负责消息与任务调度。`parallel.py` 管理病例进程池及并行网格，`scheduling.py` 负责核心与内存预算。`dicom_source.py` 读取 ZIP、RAR、7Z 和文件夹，`dicom_io.py` 筛选序列并读取 CT，`archive_io.py` 读写模型包，`lesions.py` 处理结节，`geometry.py` 提取表面，`tubes.py` 处理管道树及单叶分支回溯，`regions.py` 处理肺叶肺段。 |
+| `engine/lung3d/inference/` | `__init__.py` 处理重采样和归一化，`sliding_window.py` 沿 z 轴滚动融合，`pytorch.py` 处理 Mac 图块，`onnx_backend.py` 处理 Windows DirectML 与 CPU 图块，`isolated.py` 隔离推理进程并处理超时。纯 CPU 图块并行见 cpu.py，双端计时见 timing.py。后端需返回可写的独立 FP32 分数，融合时原地乘权重。 |
 | `scripts/models/export.py` | 仅在构建时从可信训练文件导出推理配置及权重，逐张量验证。 |
 | `scripts/macos/` | `requirements.txt` 固定构建依赖，`runtime.sh` 从 `local/.venv/` 和 `models/source/` 打包 Python 与权重。另含图标生成脚本。Swift 图标工具随脚本放置。 |
 | `tests/viewer/` | 宿主消息单元测试及离线 Chrome 模型回放。 |
@@ -46,7 +46,7 @@ Mac 构建沿用 PyTorch MPS、原始 FP32 权重及 CPU 回退。历史方案�
 
 从仓库根目录执行。首次构建按 README 运行 `npm ci`，用 uv 创建 `local/.venv/` 并同步依赖，将 Dataset117 和 Dataset291 原始权重放入 `models/source/`。
 
-1. `npm run build:macos` 调用 `bash apps/macos/build.sh`。esbuild 将工作区入口打包进 HTML。构建脚本将引擎的 .py 文件按目录复制到 `Contents/Resources/`。修改运行时依赖或模型后执行 `REBUILD_RUNTIME=1 npm run build:macos`。
+1. `npm run build:macos` 调用 `bash apps/macos/build.sh`。esbuild 将工作区入口打包进 HTML。构建脚本将引擎的 .py 文件按目录复制到 `Contents/Resources/`。Mac 桌面版仅打包 PyTorch 推理，排除 ONNX 运行库、权重和专用推理模块，独立跑分另行构建。修改运行时依赖或模型后执行 `REBUILD_RUNTIME=1 npm run build:macos`。
 2. `npm test` 先测试归档读取和两种宿主的模拟消息，再调用 `bash scripts/test.sh`，使用 App 内 Python 运行源码测试。测试通过不代表 App 已包含新增模块。
 3. `npm run test:viewer -- local/samples/*.lung3d` 在本机 Chrome 离线回放已构建页面，使用真实 Python 子进程输出和模拟宿主。只传可信模型。
 4. 改动推理或归档时，可用 `npm test -- /path/to/ct.zip` 做完整验证。用 `LUNG_REFERENCE="$PWD/local/reference.json"` 指定本地对照文件，首次生成，之后核对两份标签与三份网格。改动宿主或界面时，用构建后的 App 验证相关交互与旧包回读。
@@ -57,7 +57,7 @@ Mac 构建沿用 PyTorch MPS、原始 FP32 权重及 CPU 回退。历史方案�
 
 6. `npm run build:share` 构建独立在线前端，`npm run test:share` 验证管理逻辑，`npm run test:share:browser -- local/samples/可信模型.lung3d` 在 Chrome 拦截网络回放。部署、凭据与恢复见 [Lung3DShare](docs/Lung3DShare.md)。
 
-7. 在 Mac 执行 `npm run build:windows`（可另运行 `local/.venv/bin/python apps/windows/build_cuda.py` 生成 CUDA 扩展） 交叉构建到 `dist/windows/<版本>/`，详见 README。Windows 解压后按 apps/windows/README.txt 自检 CPU 及各显卡，并做桌面全流程验收。用 .NET 9 执行 `dotnet run --project tests/windows` 验证日志过滤、保存与导出。
+7. 在 Mac 执行 `npm run build:windows` 交叉构建到 `dist/windows/<版本>/`，详见 README。Windows 解压后按 apps/windows/README.txt 自检 CPU 及各显卡，并做桌面全流程验收。用 .NET 9 执行 `dotnet run --project tests/windows` 验证日志过滤、保存与导出。
 
 8. 两端桌面构建完成后，运行 `local/.venv/bin/python apps/postbench/build.py` 生成 PostBench 2 两端独立包及 R7 用的小包。Mac CPU 试验使用 Windows 构建时导出的 ONNX 模型和 Mac 侧验证运行库。可只传 `windows` 或 `macos`。测试结果保存在解压目录，重新构建前先移走旧目录。合成测试见 tests/engine/test_postbench.py。
 

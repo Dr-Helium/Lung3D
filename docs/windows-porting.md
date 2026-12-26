@@ -1,6 +1,37 @@
 # 从稳定的 Mac 版移植 Lung3D 到 Windows
 
-**日常以 Mac 版为主。一个大版本功能稳定后，锁定 Mac 基线，再集中更新 Windows 版。** 复用现有 Windows 宿主及其管道、设备选择、回退和日志。本文记录 0.5.1 首次移植至 R6 的经验，后续版本以当次源码和实测为准。
+**日常以 Mac 版为主。一个大版本功能稳定后，锁定 Mac 基线，再集中更新 Windows 版。** 复用现有 Windows 宿主及其管道、设备选择、回退和日志。本文记录从 0.5.1 首次移植至 0.5.2 的经验，后续版本以当次源码和实测为准。
+
+## 两端差异
+
+0.5.2 仅提供完整包。Windows 已移除 CUDA 推理、菜单及扩展构建，旧扩展不再生效。测试请解压到新目录。以下为后续移植基线，文末 R7 和独立跑分记录仅作历史对照。
+
+| 项目 | Apple Silicon Mac | Windows x64 |
+| --- | --- | --- |
+| 宿主 | Swift、WKWebView，应用菜单调用系统关于面板，每日检查更新 | WinForms、WebView2，帮助菜单打开 `About.cs`，图标嵌入程序集。修改 Mac 文案同时核对版本、功能说明、研究限制和署名。检查更新手动打开发布页 |
+| 默认设备 | 每次启动自动优先 MPS，原始 PyTorch FP32，失败走 PyTorch CPU | DirectML 优先专用显存最大的硬件。按非零 LUID 去重，名称、显存和 PCI 厂商型号都相同的后续设备放在子菜单。成功后按实际使用项记忆，保留 DXGI 原编号 |
+| 显式 CPU | Mac 桌面版不提供设备菜单，保留 PyTorch CPU 自动回退。ONNX CPU 测试限独立 PostBench | 复用 DirectML 包里的 ORT 与 ONNX。最多 8 进程。单处理器组内每物理核选一个允许的逻辑位，先分高性能核，再分其余核。拓扑不可读时使用单会话，不限制界面进程亲和性 |
+| 内存预算 | 物理内存的 80%，静态估算，不反映其他程序实时占用 | 当前可用物理内存与可提交内存取小值 |
+| 子进程 | Python 以独立进程组启动，重置或退出时 Swift 终止整组 | 保留 UTF-8 管道、PeekNamedPipe 及 Kill(true)。DirectML 初始化或单图块超过 90 秒时在隔离进程内以单 CPU 会话重试该块，下一网络采用 CPU 计划。CPU 每步限 300 秒 |
+| 诊断 | 帮助菜单打开 `~/Library/Logs/Lung3D/timing.log` | 帮助菜单导出本次日志。新增 `geometry_workers` 是池大小，`cpu_plan` 两个数字依次是进程数和每会话线程数。采样行的 `inference=` 列出活动推理进程各自的 CPU 时间和内存。新增字段同步更新 Diagnostics.cs 白名单与 tests/windows |
+| 构建 | 运行 `npm run build:macos`，仅带 PT 权重。DMG 本地临时签名，未经公证 | 在 Mac 交叉发布自包含 ZIP，需 WebView2 与 VC++ x64 运行库。编译和日志测试通过后仍须 Windows 实机验收 |
+
+### 调度与可比性
+
+- 只在桌面协议中启用病例进程池。少于 32 层走串行。其余按物理核数 n 选 n（n≤2）或 n−1，最多 8 个，同时预留 3 GiB 后按每进程 2 GiB 限制。不够两进程则串行。顺序解压、最多 16 个待解码切片，按位置回填。Windows 显式 CPU 在推理前释放池，推理结束后重建。
+- `parallel.py` 在共享标签上裁剪各层，复用连通域计算。每个进程一次只做一个网格简化。优先排大分支，按原顺序组装 GLB。失败退回串行表面、平滑树和可选肺叶。JPEG 最多 8 线程，按层写入，GLB 用 DEFLATE 级别 1。比较解压内容，压缩包文件大小可能变化。
+- Windows CPU 预留 4 GiB，再按每会话 5 GiB、至少 3 核和图块数限制，从 8、4、2、1 中选可行的最大并发，最少 1。每会话最多 8 线程。24 核且预算至少 44 GiB 时可用 8×3。每进程只保留一个待返回任务，FP32 原序累加。失败时降低并发，从当前网络首块重算。
+- `read` 含冷启动，`parallel` 是并行几何墙钟时间，不能再相加串行阶段。若出现串行阶段，检查是否回退。`total` 从 build 到包生成，排除选片、读取、传送和显示。`cached` 不计入重建对照。切换后端必须重新导入。不要把 PostBench 单图块吞吐当成整例加速比。
+- 本地 M4 Pro 一例 MPS 首轮 R7 116.435 秒，R8 102.465 秒，其中并行几何 9.023 秒，打包 0.452 秒。R8 两份标签和四份 GLB 与同例旧版结果逐字节相同。一次对照不能代表所有硬件和病例。
+
+- 已移除的 R8 Mac ONNX 试验版曾用同例纯 CPU（2×6）完成 180 + 18 个图块，总计 396.013 秒，两个网络均未回退。期间有构建与测试，记录用于验证流程。对比 MPS，平滑树与单叶分支 GLB 相同，两份标签、原始表面和区域 GLB 的摘要不同，尚未量化体素差异。另取局部滑窗比较 ONNX CPU 2×6 和 1×7，两个网络均无标签差异。完整 CPU 测试后还调整了日志和 JPEG 分批写入，最终分发包另做了解码、网格和归档回读测试。
+
+### 0.5.2 回归与实机验收
+
+- [x] `tests/engine/test_parallel.py` 覆盖物理核分配、内存预算、乱序任务融合、失败降档重算、切片回填与 JPEG 内容。Windows 日志与同型适配器分组见 `tests/windows/Program.cs`。
+- [x] Mac 重置测试确认进程组退出。强制终止时 Python 资源跟踪器提示清理 6 个信号量，未观察到残留子进程。
+- [ ] 4090 实机在新目录验证 DirectML 0、同型子菜单、CPU 以及重启后的选择。系统报告一张卡，DXGI 两条记录的 LUID 不同，尚无法断言第二条的来源。
+- [ ] Windows 用同一 CT 分别重建，核对两次网络、平滑树、肺段与单叶、保存和回读。中途取消后确认无遗留进程。核对低内存降档、显卡异常回退、日志导出和关于窗口在 100% 与 150% 缩放下的显示。
 
 ## 1. 确认要复现哪一个 Mac 版
 
@@ -89,7 +120,7 @@ python\python.exe -X utf8 -Bu check.py 0
 ```
 
 - [ ] 分别记录 CPU、NVIDIA、AMD 的系统、显卡、驱动和结果。各设备都要跑完两套模型。仅对 NVIDIA 和 AMD 的显卡自检，另要求两套模型的 DirectML 执行事件数均大于零，与 CPU 分类一致率均至少 99.9%。[自检](../apps/windows/check.py)绕过桌面管道，还要从 EXE 走完整流程。未测设备写「未测」。
-- [ ] 桌面重建时，对照 `request=build selected=`，在 `network 117` 和 `network 291` 后分别找 `L3D ready <编号>` 与 `finish`。`ready -1` 表示 CPU，出现 `L3D fallback`、`L3D cuda_fallback` 或 `fallback=1` 要单列为回退。主程序日志能确认会话选择，逐算子的执行事件只在自检中采集。`device.txt` 保存菜单文字，如 `DirectML 1 · 显卡名称` 或 `CPU`。
+- [ ] 桌面重建时，对照 `request=build selected=`，在 `network 117` 和 `network 291` 后分别找 `L3D ready <编号>` 与 `finish`。`ready -1` 表示 CPU，出现 `L3D fallback` 或 `fallback=1` 要单列为回退。主程序日志能确认会话选择，逐算子的执行事件只在自检中采集。`device.txt` 保存菜单文字，如 `DirectML 1 · 显卡名称` 或 `CPU`。
 - [ ] 冷启动、中文路径、文件夹及 ZIP/RAR/7Z 导入、多序列选择、重建中翻层与取消、设备记忆、日志导出。RAR/7Z 核对随包 x64 `archive.dll` 和宽字符路径。
 - [ ] 同一可信 CT 从头重建，检查树形与肺段、结节编辑、PNG、退出保存提醒及跨端回读新旧模型。R6 默认普通窗口居中，1440 × 900 逻辑像素，宽高分别不超过工作区 90%，核对高 DPI、多屏和手动最大化。
 - [ ] 核对 `package.json`、关于窗口、日志头、随包说明和下载名称。修订号另写在 `Program.cs`、`Diagnostics.cs` 和 `README.txt`。同一版本构建会覆盖同名 ZIP，先留存旧包和 SHA-256。
@@ -97,12 +128,9 @@ python\python.exe -X utf8 -Bu check.py 0
 
 每次移植后补记 Mac 基线、Windows 修订、依赖变动、各设备结果、未解决问题和新增回归测试。0.5.1 已收到 R4 在 DirectML 0 完成重建的反馈，R5 做过同标签跨依赖对照，R6 已交叉编译和校验补丁。下一版仍需独立实机验收。
 
-### R7 性能测试
+### R7 性能测试（历史记录）
 
 - [x] 双端用单调时钟记录毫秒数。`scan` / `read` 单列，`total` 从引擎收到 build 到归档完成，排除显示和保存。`cached` 只重新打包，不能计入性能对比。任务 117 为血管气道、291 为肺叶。`init` 包括 Windows 启动子进程和重试；`infer` 包括推理、数据传输、滑窗融合与进程回收，扣除初始化。`preprocess` / `restore` 为预处理和标签还原。`surface`、`tree`、`regions`、`lobar`、`package` 分别记录表面、平滑树、肺叶肺段、单叶分支、打包。`delta_ms` 仍是进度消息间隔。
-- [x] 接入可选 ONNX Runtime CUDA 1.22.0，FP32，关闭 TF32。单独运行 `local/.venv/bin/python apps/windows/build_cuda.py` 生成扩展。解压后确认 `cuda` 与 `Lung3D.exe` 同级。Windows 只在隔离子进程里加载 GPU 版，CUDA → 同适配器 DirectML → CPU 逐级重算当前块。保留 R4 超时和管道机制。
-- [ ] **同名 4090**。从一次启动的 `adapter=` 行比较 DXGI 编号、LUID、PCI 厂商与型号、显存。有相同非零 LUID 才合并，不按名称去重。LUID 不跨重启持久化。桌面 CUDA 通过驱动匹配 LUID，核对 `cuda_ready` 的 CUDA 序号，不能假定与 DXGI 编号相同。未取得实机日志前不能确定同名原因。回归见 tests/windows 和 test_inference.py 的 CudaTests，含同名异卡、序号错位、隐式 CPU 回退与重试。
-- [ ] **Windows 实机**。在 EXE 所在目录运行 `python\python.exe -X utf8 -Bu check.py cuda:0`，按日志替换 CUDA 序号。再用 `python\python.exe -X utf8 -Bu benchmark.py "D:\scan.zip" cuda:0 > cuda.txt`，将末尾设备参数分别换成 DirectML 编号和 `cpu`，分别保存结果。桌面仍需手动测两套网络、取消与回读。
 - [ ] **同一 CT 对照**。Mac 用 `dist/macos/Lung3D.app/Contents/Resources/python/bin/python3.12 -IBu apps/windows/benchmark.py local/samples/scan.zip mps`。脚本每轮取第一组 CT，同一引擎进程跑四轮，每轮重建网络。首轮单列，后三轮取中位数。确认无回退、两套网络和四份网格均完成。NVIDIA 监测值为 nvidia-smi 整卡采样峰值，包含其他程序。digest 只在跑分时输出，限本地对照。哈希不同需进一步对比体素与几何，不能据此断定精度变化。根据实测瓶颈再评估 TensorRT 和 FP16。
 
 本地 M4 Pro 基线（0.5.1 R7，2026-12-25）。同一示例连续四轮，两个网络均使用 MPS，未回退。首轮总耗时 116.435 秒，后三轮中位数 115.914 秒。后三轮各阶段中位数中，血管气道推理 81.290 秒，肺叶推理 7.750 秒，平滑树 8.748 秒，单叶分支 6.986 秒。测试期间另有编译和打包任务，仅作初步参考。Windows 待测。

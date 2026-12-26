@@ -12,6 +12,7 @@ internal sealed class Desktop : Form
     static readonly string Profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lung3D");
     static readonly string Preference = Path.Combine(Profile, "device.txt");
     readonly WebView2 web = new() { Dock = DockStyle.Fill, AllowExternalDrop = false };
+    readonly List<ToolStripMenuItem> choices = [];
     readonly ToolStripMenuItem devices = new("计算设备");
     readonly Diagnostics log = new(Profile, Application.ProductVersion.Split('+')[0]);
     Process? worker;
@@ -47,8 +48,10 @@ internal sealed class Desktop : Form
         help.DropDownItems.Add(new ToolStripSeparator());
         help.DropDownItems.Add("使用说明", null, (_, _) => Browse(Project));
         help.DropDownItems.Add("检查更新…", null, (_, _) => Browse(Project + "/releases/latest"));
-        help.DropDownItems.Add("关于 Lung3D", null, (_, _) => MessageBox.Show(this,
-            $"Lung3D {Application.ProductVersion.Split('+')[0]} · Windows x64 R7\n仅供非商业研究，未经临床验证。", "关于 Lung3D"));
+        help.DropDownItems.Add("关于 Lung3D", null, (_, _) => {
+            using var about = new About();
+            about.ShowDialog(this);
+        });
         menu.Items.Add(help);
         Controls.Add(web);
         Controls.Add(menu);
@@ -72,7 +75,7 @@ internal sealed class Desktop : Form
 
     void RememberDevice(string id)
     {
-        foreach (ToolStripMenuItem item in devices.DropDownItems)
+        foreach (ToolStripMenuItem item in choices)
         {
             if (item.Tag as string != id) continue;
             devices.Enabled = true;
@@ -84,19 +87,20 @@ internal sealed class Desktop : Form
         }
     }
 
-    void AddDevice(string id, string name, string preferred)
+    void AddDevice(string id, string name, string preferred, ToolStripMenuItem parent)
     {
         var item = new ToolStripMenuItem(name) { Tag = id };
         void SelectDevice()
         {
-            foreach (ToolStripMenuItem other in devices.DropDownItems) other.Checked = other == item;
+            foreach (ToolStripMenuItem other in choices) other.Checked = other == item;
             device = id;
             log.Write($"selected={id}");
             devices.Text = "计算设备 · " + name;
         }
         item.Click += (_, _) => SelectDevice();
-        devices.DropDownItems.Add(item);
-        if (devices.DropDownItems.Count == 1 || name == preferred) SelectDevice();
+        choices.Add(item);
+        parent.DropDownItems.Add(item);
+        if (choices.Count == 1 || name == preferred) SelectDevice();
     }
 
     async void Initialize(object? sender, EventArgs args)
@@ -111,17 +115,16 @@ internal sealed class Desktop : Form
             var adapters = Adapters.Available();
             foreach (var gpu in adapters)
                 log.Write($"adapter={gpu.Id} name={gpu.Name.ReplaceLineEndings(" ")} vram_MB={gpu.Bytes >> 20} luid={gpu.Luid:X16} pci={gpu.Vendor:X4}:{gpu.Device:X4}");
-            var cuda = File.Exists(Path.Combine(Root, "cuda", "onnxruntime", "capi", "onnxruntime_providers_cuda.dll"));
-            log.Write($"cuda_package={cuda}");
-            foreach (var gpu in Adapters.Unique(adapters))
+            var extras = new ToolStripMenuItem("其他同型适配器");
+            foreach (var (gpu, extra) in Adapters.Menu(adapters))
             {
                 string dml = $"DirectML {gpu.Id} · {gpu.Name}";
-                string suffix = $" · {gpu.Bytes >> 20} MiB";
-                AddDevice(gpu.Id.ToString(), dml + suffix, preferred == dml ? dml + suffix : preferred);
-                if (cuda && gpu.Vendor == 0x10DE && gpu.Luid != 0)
-                    AddDevice($"cuda:{gpu.Id}:{gpu.Luid:X16}", $"CUDA · DXGI {gpu.Id} · {gpu.Name}" + suffix, preferred);
+                string name = $"{dml} · {gpu.Bytes >> 20} MiB";
+                AddDevice(gpu.Id.ToString(), name, preferred == dml ? name : preferred, extra ? extras : devices);
             }
-            AddDevice("cpu", "CPU", preferred);
+            AddDevice("cpu", "CPU", preferred, devices);
+            if (extras.HasDropDownItems) devices.DropDownItems.Add(extras);
+            else extras.Dispose();
             var environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Profile, "WebView2"));
             await web.EnsureCoreWebView2Async(environment);
             var core = web.CoreWebView2;

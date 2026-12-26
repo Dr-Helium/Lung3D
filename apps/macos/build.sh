@@ -23,7 +23,19 @@ if [ "${REBUILD_RUNTIME:-0}" = 1 ] || [ ! -x "$R/python/bin/python3.12" ] ||
 fi
 cp apps/macos/Resources/Info.plist dist/macos/Lung3D.app/Contents/
 test -f "$R/Lung3D.icns" || bash scripts/macos/icon.sh
-rsync -a --include='*/' --include='*.py' --exclude='*' engine/lung3d/ "$R/"
+# Retire ONNX assets left by earlier Mac test builds, including partial builds.
+retired=""
+for part in cpu weights/Dataset{117,291}/network.onnx inference/{cpu,isolated,onnx_backend}.py; do
+  if [ -e "$R/$part" ]; then
+    if [ -z "${retired:-}" ]; then
+      mkdir -p local
+      retired=$(mktemp -d local/previous-cpu.XXXXXXXX)
+    fi
+    mkdir -p "$retired/$(dirname "$part")"
+    mv "$R/$part" "$retired/$part"
+  fi
+done
+rsync -a --exclude='/inference/cpu.py' --exclude='/inference/isolated.py' --exclude='/inference/onnx_backend.py' --include='*/' --include='*.py' --exclude='*' engine/lung3d/ "$R/"
 node - <<'JS'
 const fs=require('fs'),esbuild=require('esbuild')
 const js=esbuild.buildSync({entryPoints:['packages/workbench/src/desktop.js'],bundle:true,minify:true,write:false}).outputFiles[0].text

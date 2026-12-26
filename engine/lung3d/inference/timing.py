@@ -11,13 +11,17 @@ from .diagnostics import emit
 
 def record(stage, duration, task=0, backend="none", fallback=False):
     backend = backend.lower().split()[0].split("（")[0]
-    if backend not in ("cpu", "mps", "cuda", "directml", "none"):
+    if backend not in ("cpu", "mps", "directml", "none"):
         backend = "unknown"
     line = f"{stage} task={task} ms={duration // 1000000} backend={backend} fallback={int(fallback)}"
+    write("timing", line)
+
+
+def write(event, *values):
     if os.environ.get("LUNG_TIMING") == "stderr":
-        print("L3D timing", line, file=sys.stderr, flush=True)
+        print("L3D", event, *values, file=sys.stderr, flush=True)
     elif sys.platform == "win32":
-        emit("timing", line)
+        emit(event, *values)
     elif sys.platform == "darwin" and os.environ.get("LUNG_TIMING") == "1":
         try:
             folder = Path.home() / "Library/Logs/Lung3D"
@@ -26,7 +30,7 @@ def record(stage, duration, task=0, backend="none", fallback=False):
             if path.exists() and path.stat().st_size > 2 * 1024 * 1024:
                 path.replace(folder / "timing.previous.log")
             with path.open("a", encoding="utf8") as log:
-                print(datetime.now().isoformat(timespec="milliseconds"), os.getpid(), "L3D timing", line, file=log)
+                print(datetime.now().isoformat(timespec="milliseconds"), os.getpid(), "L3D", event, *values, file=log)
         except OSError:
             pass
 

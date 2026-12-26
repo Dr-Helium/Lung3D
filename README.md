@@ -1,22 +1,37 @@
-# Lung3D 0.5.1
+# Lung3D 0.5.2
 
-**[下载 Lung3D 0.5.1 for Mac（DMG，582 MB）](https://github.com/Dr-Helium/Lung3D/releases/download/v0.5.1/Lung3D-macOS-arm64.dmg)** · [发布说明与 SHA-256 校验值](https://github.com/Dr-Helium/Lung3D/releases/tag/v0.5.1)
+Lung3D 在本机离线重建胸部 CT，支持对照查看肺血管、支气管、肺叶与肺段。仅供非商业研究，未经临床验证。请勿用于诊断、治疗或手术规划。
 
-适用于 **Apple Silicon（M 系列）Mac，macOS 14 或更新版本**。安装包内含 Python 和模型权重，安装后可离线重建胸部 CT、浏览三维模型。仅供非商业研究，未经临床验证。
+| 平台 | 完整安装包 | 系统要求 |
+| --- | --- | --- |
+| Mac | [下载 DMG](https://github.com/Dr-Helium/Lung3D/releases/download/v0.5.2/Lung3D-0.5.2-macOS-arm64.dmg) | Apple Silicon（M 系列），macOS 14 或更新版本 |
+| Windows | [下载 ZIP](https://github.com/Dr-Helium/Lung3D/releases/download/v0.5.2/Lung3D-0.5.2-Windows-x64.zip) | Windows 10 或 11，x64 |
 
-## Windows x64 测试版
+[发布说明](https://github.com/Dr-Helium/Lung3D/releases/tag/v0.5.2) · [SHA-256 校验值](https://github.com/Dr-Helium/Lung3D/releases/download/v0.5.2/SHA256SUMS.txt)
 
-完整解压 `Lung3D-0.5.1-Windows-x64.zip` 到本机短路径，打开其中的 `Lung3D.exe`。面向 Windows 10/11 x64，内含 .NET、Python 和两套离线模型。系统需安装 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) 和 [Visual C++ x64 运行库](https://aka.ms/vs/17/release/vc_redist.x64.exe)。本包未签名，尚未在 Windows 实机完成验收。不要在压缩包内直接启动或单独移动 EXE。
+升级前请保存工作并退出旧版。已有的 `.lung3d` 模型可直接打开。
+
+## 0.5.2 更新说明
+
+- Mac 和 Windows 支持并行读取 CT、生成三维网格和压缩切片，优化大序列的重建速度。
+- Mac 继续优先使用 MPS，保留 PyTorch CPU 回退。Windows 支持 DirectML 和多进程 CPU 推理，可在「计算设备」菜单切换。
+- 新增重建阶段耗时记录。Windows 可导出本次诊断日志，Mac 可从帮助菜单打开耗时日志文件夹。
+
+## Windows x64 安装与使用
+
+完整解压 `Lung3D-0.5.2-Windows-x64.zip` 到本机短路径，打开其中的 `Lung3D.exe`。面向 Windows 10/11 x64，内含 .NET、Python 和两套离线模型。系统需安装 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) 和 [Visual C++ x64 运行库](https://aka.ms/vs/17/release/vc_redist.x64.exe)。本包未签名，尚未在 Windows 实机完成验收。不要在压缩包内直接启动或单独移动 EXE。
 
 「计算设备」可选 CPU 或按编号列出的显卡。首次选专用显存最大的一张硬件适配器，无适配器时使用 CPU。NVIDIA 和 AMD 共用 [ONNX Runtime DirectML](https://onnxruntime.ai/docs/execution-providers/DirectML-ExecutionProvider.html)，需要支持 DirectX 12 的显卡和驱动。无需另装 CUDA 或 ROCm。进度文字显示推理会话使用的后端，部分算子仍可能由 CPU 执行。显卡初始化或单个图块超过 90 秒、报错或分数非有限时改用 CPU，CPU 初始化及单个图块的超时分别为 300 秒。成功重建后在 `%LOCALAPPDATA%\Lung3D\device.txt` 记录实际使用的设备，启动时按编号和名称匹配。模型转换和设备差异可能导致少量体素分类不同。
 
-**Windows R7 本地测试版**　默认仍用 DirectML。可将独立 CUDA 扩展解压到与主包相同的目录，合并 Lung3D 文件夹，或直接使用含 CUDA 的整合包。重启后在「计算设备」选择 CUDA。CUDA 失败时先重试对应的 DirectML，再回退 CPU。同名设备按 DXGI 编号区分，日志保留原始适配器标识。仅用于实机测试，未验证速度或精度。
+**显卡选择**　同名、PCI 厂商和型号相同、显存相同的后续设备列在「其他同型适配器」，仍可按 DXGI 编号选择。Windows 切换设备后请重新导入同一组 CT 再重建，已有模型会复用网格。
 
-**重建耗时**　Windows 从「帮助 → 导出本次诊断日志…」获取，Mac 新构建从「帮助 → 打开重建耗时日志文件夹」查看 `timing.log`。搜索 `L3D timing total` 查看从引擎收到重建指令到模型包生成的毫秒数，读取和界面显示另计。各阶段说明及跑分方法见[性能测试](docs/windows-porting.md#r7-性能测试)。
+两端都支持并行解码 CT、分层生成网格和多线程压缩切片。Windows 手动选 CPU 时按物理核心与内存预算分配独立的 ONNX 会话，图块按原顺序融合。Windows 最多 8 进程，具体规则见[两端差异](docs/windows-porting.md#两端差异)。
 
-**Windows R6**　启动时在鼠标所在屏幕居中打开普通窗口，默认 1440 × 900 逻辑像素，宽高分别不超过可用工作区的 90%。可手动最大化。
+**重建耗时**　Windows 从「帮助 → 导出本次诊断日志…」获取，Mac 从「帮助 → 打开重建耗时日志文件夹」查看 `timing.log`。搜索 `L3D timing total` 查看从引擎收到重建指令到模型包生成的毫秒数，读取和界面显示另计。各阶段说明及跑分方法见[性能测试](docs/windows-porting.md#两端差异)。
 
-**Windows R5**　修复肺段定位时三维样条输入与 SciPy 1.15 不兼容导致的树形生成失败。新重建完成后窗口标题会标明「平滑树形」或提示仅显示分割表面。旧包若只有原始分割表面，需要重新导入原始 CT 重建。请另存新包，保留原有标记。
+**窗口大小**　启动时在鼠标所在屏幕居中打开普通窗口，默认 1440 × 900 逻辑像素，宽高分别不超过可用工作区的 90%。可手动最大化。
+
+**平滑树形**　新重建完成后窗口标题会标明「平滑树形」或提示仅显示分割表面。旧包若只有原始分割表面，需要重新导入原始 CT 重建。请另存新包，保留原有标记。
 
 **Windows 故障反馈**　卡住时先等约 30 秒，让程序记录多次资源用量，再选择「帮助 → 导出本次诊断日志…」。若窗口无响应或已退出，在资源管理器地址栏输入 `%LOCALAPPDATA%\Lung3D\Logs`，根据修改时间找故障时的 `.log`。每次启动单独记录，保留最近 10 次，每份超过 2 MiB 后重新记录。日志仅存本地，包含时间、版本、显卡、推理阶段、图块计数、内存、进程累计 CPU 时间、异常分类及退出码。日志不写入原始报错文本、病例路径、影像、结节或 DICOM 头。转发前请先核对内容。
 
@@ -31,19 +46,11 @@
 
 没看到「仍要打开」？请从「应用程序」再次双击 Lung3D，然后返回设置查看。若系统明确提示含有恶意软件、文件损坏或校验值不符，请停止安装。详见 [Apple 官方说明](https://support.apple.com/zh-cn/102445)。
 
-如需核对安装包，在终端运行 `shasum -a 256 ~/Downloads/Lung3D-macOS-arm64.dmg`。0.5.1 的 SHA-256 为 `7c667ea0a1f229025ad940a1b7aed08f0f66883ca08eecf9dbe1e0e0f9fb2d64`。
-
-## 0.5.1 更新说明
-
-- 首页分为「从胸部 CT 开始重建」和「浏览已有重建模型」两个入口。
-- 新增 DICOM 文件夹、RAR 和 7Z 导入，保留 ZIP 支持。选择文件夹后会自动检索子目录。
-- 新增「检查更新…」「帮助」和「关于 Lung3D」。点击顶部的 GitHub 项目名可在浏览器中打开使用说明。
-
-**从 0.5.0 升级时**，请先保存工作并退出 Lung3D，再下载上方 DMG，将新版拖入「应用程序」并替换旧版。已有的 `.lung3d` 模型可直接打开。
+如需核对安装包，在终端运行 `shasum -a 256 ~/Downloads/Lung3D-0.5.2-macOS-arm64.dmg`，将结果与发布页的 `SHA256SUMS.txt` 比对。
 
 ### 检查更新
 
-从 0.5.1 起，Mac 版每天首次启动时会在后台向 GitHub 查询最新正式版。检查只请求公开的版本信息，不发送病例、文件名或影像。断网时仍可正常使用。
+Mac 版每天首次启动时会在后台向 GitHub 查询最新正式版。检查只请求公开的版本信息，不发送病例、文件名或影像。断网时仍可正常使用。
 
 也可以随时选择「Lung3D → 检查更新…」。发现新版后，点击「前往下载」会在默认浏览器打开[最新发布页](https://github.com/Dr-Helium/Lung3D/releases/latest)，由你选择是否下载安装。
 
@@ -213,11 +220,9 @@ npm test -- /path/to/ct.zip
 
 日常以 Mac 版为主，大版本功能稳定后再集中移植。开始前先读[Windows 移植复盘与验收清单](docs/windows-porting.md)，尤其注意 1% 停顿和树形回退。
 
-按上述步骤准备 Node.js、uv、Python 3.12 环境和可信权重，另需 .NET SDK（本机用 9.0.306，目标 net8.0-windows）、curl。运行 `npm run build:windows`，产物位于 `dist/windows/0.5.1/`。构建过程需要下载 NuGet 包、Python 嵌入版、LibArchive.Net 和 Windows wheels。只打包推理所需的 ONNX 文件及配置。
+按上述步骤准备 Node.js、uv、Python 3.12 环境和可信权重，另需 .NET SDK（本机用 9.0.306，目标 net8.0-windows）、curl。运行 `npm run build:windows`，产物位于 `dist/windows/0.5.2/`。构建过程需要下载 NuGet 包、Python 嵌入版、LibArchive.Net 和 Windows wheels。只打包推理所需的 ONNX 文件及配置。
 
 默认读取 Mac 构建目录内的 weights，也可用 `LUNG_RUNTIME=/Applications/Lung3D.app/Contents/Resources npm run build:windows` 指定已安装版本。没有现成权重时从 models/source 导出。转换使用固定尺寸 FP32 图块、opset 17，分别对两个网络做合成输入对照。仅在确认本地模型与配置未变时可用 `REUSE_ONNX=1 npm run build:windows` 复用 local/windows/weights。Windows 发布前还需分别在 CPU、NVIDIA、AMD 实机验证自检、导入重建、取消、截图、未保存提醒及模型回读。
-
-可选运行 `local/.venv/bin/python apps/windows/build_cuda.py` 生成独立 CUDA 扩展包。依赖由 `apps/windows/requirements-cuda.txt` 固定，GPU 和 DirectML 两套 ONNX Runtime 由独立进程加载。只在 NVIDIA Windows 实机上验收 CUDA，分发前另核对第三方许可。
 
 ### 独立跑分 PostBench 2
 
@@ -228,7 +233,7 @@ local/.venv/bin/python apps/postbench/build.py windows
 local/.venv/bin/python apps/postbench/build.py macos
 ```
 
-完整解压，Windows 双击 `Start.cmd`，Mac 双击 `Start.command`。已有 Windows R7 时，可只解压 `PostBench2-for-R7.zip` 到 `Lung3D.exe` 同级，运行 `PostBench2.cmd`。选取同一份可信 CT 压缩包，自动选择有效层数最多的序列。命令行可传入压缩包或文件夹路径。完成后只需查看或反馈同目录 `PostBench2-*.log`。不修改桌面版，不保存患者影像和模型。重新打包前移走原输出目录以保留日志。
+完整解压，Windows 双击 `Start.cmd`，Mac 双击 `Start.command`。选取同一份可信 CT 压缩包，自动选择有效层数最多的序列。命令行可传入压缩包或文件夹路径。完成后只需查看或反馈同目录 `PostBench2-*.log`。不修改桌面版，不保存患者影像和模型。重新打包前移走原输出目录以保留日志。
 
 默认运行一次完整分割和两套 CPU 图块测试。独立包的 `CPU-only` 入口只做 CPU 抽样，无需重复运行。CPU 使用 ONNX Runtime，Mac 的抽样成绩不代表桌面版 PyTorch CPU 回退性能。
 

@@ -14,13 +14,8 @@ import tubes
 import fast_simplification
 import trimesh
 gpu = sys.argv[1] if len(sys.argv) > 1 else "cpu"
-if gpu.startswith("cuda:"):
-    from inference.cuda import load_runtime
-    ort = load_runtime(root)
-    provider = "CUDAExecutionProvider"
-else:
-    import onnxruntime as ort
-    provider = "DmlExecutionProvider"
+import onnxruntime as ort
+provider = "DmlExecutionProvider"
 from inference.onnx_backend import Predictor
 
 import dicom_source

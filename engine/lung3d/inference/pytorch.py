@@ -19,9 +19,7 @@ class Predictor:
         weights = torch.load(folder / "network.pt", map_location="cpu", weights_only=True, mmap=True)
         self.net.load_state_dict(weights)
         self.net.eval()
-        self.device = device or ("mps" if torch.backends.mps.is_available() else (
-            "cuda" if torch.cuda.is_available() else "cpu"
-        ))
+        self.device = device or ("mps" if torch.backends.mps.is_available() else "cpu")
         self.fallback = False
         try:
             self.net.to(self.device)

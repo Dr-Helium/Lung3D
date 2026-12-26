@@ -25,6 +25,14 @@ internal static class Adapters
         var seen = new HashSet<ulong>();
         return adapters.Where(g => g.Luid == 0 || seen.Add(g.Luid)).OrderByDescending(g => g.Bytes).ToArray();
     }
+    // Group equivalent descriptions for display only. Never change DXGI ids.
+    public static IEnumerable<(Gpu gpu, bool extra)> Menu(IEnumerable<Gpu> adapters)
+    {
+        var seen = new HashSet<(string, ulong, uint, uint)>();
+        foreach (var g in Unique(adapters))
+            yield return (g, !seen.Add((g.Name, g.Bytes, g.Vendor, g.Device)));
+    }
+
     public static List<Gpu> Available()
     {
         var result = new List<Gpu>();

@@ -21,6 +21,8 @@ def blend(x, size, classes, infer, report):
         )
     scores = np.zeros((classes, depth, *x.shape[1:]), "f")
     labels = np.empty(x.shape, dtype=np.uint8)
+    patches = (x[z:z+depth, y:y+height, col:col+width] for z, y, col in product(*axes))
+    predictions = infer.map_patches(patches) if hasattr(infer, "map_patches") else map(infer, patches)
     done = 0
     for i, z in enumerate(axes[0]):
         # A patch can wrap once around the score buffer.
@@ -28,7 +30,7 @@ def blend(x, size, classes, infer, report):
         split = depth - offset
         for y, col in product(*axes[1:]):
             rows, cols = slice(y, y + height), slice(col, col + width)
-            pred = infer(x[z:z + depth, rows, cols])
+            pred = next(predictions)
             np.multiply(pred, weights, out=pred)
             scores[:, offset:, rows, cols] += pred[:, :split]
             if offset:

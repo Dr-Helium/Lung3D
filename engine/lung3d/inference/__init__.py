@@ -1,5 +1,6 @@
 from functools import lru_cache
 import json
+import os
 import sys
 
 import numpy as np
@@ -8,7 +9,7 @@ if sys.platform == "win32":
     from .isolated import IsolatedPredictor
 else:
     from .pytorch import Predictor
-from .sliding_window import blend
+from .sliding_window import blend, starts
 from .diagnostics import emit
 from time import monotonic_ns
 from .timing import record
@@ -51,7 +52,8 @@ def predict(v, spacing, task, root, progress):
     q = _configuration(folder)
     emit("grid", task)
     windows = sys.platform == "win32"
-    if not windows:
+    cpu = os.getenv("LUNG_DEVICE") == "cpu" and (windows or (folder / "network.onnx").is_file())
+    if not windows and not cpu:
         start = monotonic_ns()
         net = Predictor(folder, q)
         record("init", monotonic_ns() - start, task, net.device, net.fallback)
@@ -90,18 +92,45 @@ def predict(v, spacing, task, root, progress):
         )
 
     start = monotonic_ns()
-    if windows:
+    if cpu:
+        from .cpu import CpuGroup
+        from scheduling import resources, cpu_plan
+        count = int(np.prod([len(starts(n, w)) for n, w in zip(x.shape, size)]))
+        plan = cpu_plan(*resources(), count)
+        retry = False
+        while True:
+            try:
+                with CpuGroup(folder, q, lambda text: progress(percent, text), plan) as net:
+                    net.fallback = retry
+                    lab = blend(x, size, q["classes"], net, report)
+                break
+            except (MemoryError, RuntimeError, OSError, EOFError) as exc:
+                from .diagnostics import failure
+                emit("error", *failure(exc))
+                if len(plan) == 1:
+                    if windows:
+                        raise
+                    net = Predictor(folder, q, device="cpu")
+                    net.fallback = True
+                    net.init_ns = monotonic_ns() - start
+                    lab = blend(x, size, q["classes"], net, report)
+                    break
+                retry = True
+                progress(percent, "CPU 并行计算失败，降低并发后重试")
+                plan = cpu_plan(*resources(), len(plan) // 2)
+    elif windows:
         emit("memory", x.nbytes >> 20, (q["classes"] * size[0] * x.shape[1] * x.shape[2] * 4) >> 20,
              (q["classes"] * int(np.prod(size)) * 4) >> 20)
         progress(percent, "分配图块内存")
         net = IsolatedPredictor(folder, q, lambda text: progress(percent, text))
-    try:
-        lab = blend(x, size, q["classes"], net, report)
-    finally:
-        if windows:
+        try:
+            lab = blend(x, size, q["classes"], net, report)
+        finally:
             net.close()
-    init = net.init_ns if windows else 0
-    if windows:
+    else:
+        lab = blend(x, size, q["classes"], net, report)
+    init = net.init_ns if windows or cpu else 0
+    if windows or cpu:
         record("init", init, task, net.device, net.fallback)
     record("infer", monotonic_ns() - start - init, task, net.device, net.fallback)
     start = monotonic_ns()

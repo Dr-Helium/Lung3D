@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 import io
 import json
 import zipfile
@@ -46,19 +47,23 @@ def manifest(meta, points, anatomy=None):
 def package(meta, v, points, mesh, original=None, anatomy=None, lobar=None, *, progress):
     info = manifest(meta, points, anatomy)
     buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as archive:
+    with ThreadPoolExecutor(min(os.cpu_count() or 1, 8)) as pool, zipfile.ZipFile(buf, "w") as archive:
+        # Python 3.12 Executor.map eagerly submits its entire input.
+        images = pool.map(jpeg, v[:32])
         archive.writestr("manifest.json", json.dumps(info))
-        archive.writestr("model.glb", mesh, zipfile.ZIP_DEFLATED)
+        archive.writestr("model.glb", mesh, zipfile.ZIP_DEFLATED, compresslevel=1)
         if lobar:
-            archive.writestr("lobar.glb", lobar, zipfile.ZIP_DEFLATED)
+            archive.writestr("lobar.glb", lobar, zipfile.ZIP_DEFLATED, compresslevel=1)
         if anatomy:
-            archive.writestr("regions.glb", anatomy, zipfile.ZIP_DEFLATED)
+            archive.writestr("regions.glb", anatomy, zipfile.ZIP_DEFLATED, compresslevel=1)
         if original is not None:
-            archive.writestr("surface.glb", original, zipfile.ZIP_DEFLATED)
-        for i, s in enumerate(v):
+            archive.writestr("surface.glb", original, zipfile.ZIP_DEFLATED, compresslevel=1)
+        for i in range(len(v)):
+            if i and i % 32 == 0:
+                images = pool.map(jpeg, v[i:i+32])
             if i % 8 == 0:
                 progress(93 + 7 * i / len(v), "压缩轴位影像")
-            archive.writestr(f"ct/{i}.jpg", jpeg(s))
+            archive.writestr(f"ct/{i}.jpg", next(images))
     return buf.getvalue()
 
 

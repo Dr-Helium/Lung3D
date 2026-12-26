@@ -1,3 +1,5 @@
+from collections import deque
+import io
 import numpy as np
 import pydicom
 
@@ -73,7 +75,7 @@ def scan(path, progress):
     return sorted(valid, key=lambda a: -len(a[1]))
 
 
-def read(path, group, progress):
+def read(path, group, progress, workers=None):
     meta, ids = group
     if np.prod(meta["shape"]) > MAX_VOXELS:
         raise ValueError("序列过大，请缩小扫描范围")
@@ -81,18 +83,31 @@ def read(path, group, progress):
     pool = "sourceShape" in meta
     stage = "读取轴位影像 · 1024 → 512" if pool else "读取轴位影像"
     v = np.empty((n, h, w), np.int16)
+    pending = deque()
     positions = {entry: i for i, entry in enumerate(ids)}
     for entry, stream in dicom_source.entries(path, lambda _: None, positions):
         i = positions.pop(entry)
         done = n - len(positions) - 1
         if done % 8 == 0:
             progress(100 * done / n, stage)
-        s = pydicom.dcmread(stream, force=True)
-        hu = s.pixel_array.astype("f") * float(s.RescaleSlope) + float(s.RescaleIntercept)
-        if pool:
-            # Pool in HU before windowing. Never allocate a full 1024-wide volume.
-            hu = np.rint(hu.reshape(h, 2, w, 2).mean(axis=(1, 3)))
-        v[i] = np.clip(hu, -32768, 32767)
+        if workers is None:
+            v[i] = decode(stream, pool, h, w)
+        else:
+            pending.append((i, workers.apply_async(decode, (io.BytesIO(stream.read()), pool, h, w))))
+            if len(pending) >= 16:
+                index, future = pending.popleft()
+                v[index] = future.get(timeout=60)
+    for index, future in pending:
+        v[index] = future.get(timeout=60)
     if positions:
         raise ValueError(dicom_source.CHANGED)
     return v
+
+
+def decode(stream, pool, h, w):
+    s = pydicom.dcmread(stream, force=True)
+    hu = s.pixel_array.astype("f") * float(s.RescaleSlope) + float(s.RescaleIntercept)
+    if pool:
+        # Pool in HU before windowing. Never allocate a full 1024-wide volume.
+        hu = np.rint(hu.reshape(h, 2, w, 2).mean(axis=(1, 3)))
+    return np.clip(hu, -32768, 32767).astype(np.int16)
