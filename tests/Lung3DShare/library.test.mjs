@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {index,library,limit,empty} from '../../deploy/Lung3DShare/library.mjs'
-import {hashPassword} from '../../deploy/Lung3DShare/auth.mjs'
+import {createHmac} from 'node:crypto'
+import {auth,hashPassword} from '../../deploy/Lung3DShare/auth.mjs'
 import {storage} from '../../deploy/Lung3DShare/storage.mjs'
 import {handler} from '../../api/lung.mjs'
 import {memory} from './mock.mjs'
@@ -57,6 +58,23 @@ test('signed PUT binds length and create-only condition',async()=>{
   assert.equal(url.searchParams.get('X-Amz-SignedHeaders'),'content-length;host;if-none-match')
   assert.equal(url.searchParams.get('X-Amz-Expires'),'600')
 })
+test('persistent admin cookies survive time jumps but not credential changes',t=>{
+  t.mock.timers.enable({apis:['Date'],now:Date.now()})
+  const env={ADMIN_USER:'admin',ADMIN_HASH:'a'.repeat(32)+':'+ 'b'.repeat(64),SESSION_SECRET:'x'.repeat(40)}
+  const session=auth(env)
+  const cookie=session.cookie(true).split(';')[0]
+  assert.notEqual(cookie,session.cookie(true).split(';')[0])
+  const exp=String(Date.now()+8*3600000)
+  const sig=createHmac('sha256',env.SESSION_SECRET).update(JSON.stringify([env.ADMIN_USER,env.ADMIN_HASH,exp])).digest('hex')
+  const legacy='__Host-lung='+exp+'.'+sig
+  assert.ok(session.valid(legacy))
+  t.mock.timers.tick(10*365*86400000)
+  assert.ok(!session.valid(legacy))
+  assert.ok(session.valid(cookie))
+  assert.ok(!session.valid(cookie.replace(/.$/,c=>c==='0'?'1':'0')))
+  assert.ok(!auth({...env,SESSION_SECRET:'y'.repeat(40)}).valid(cookie))
+  assert.ok(!auth({...env,ADMIN_HASH:'c'+env.ADMIN_HASH.slice(1)}).valid(cookie))
+})
 test('private API enforces session and origin, share uses read-only credentials',async()=>{
   const s=memory(),origin='https://share.test'
   const env={ADMIN_USER:'admin',ADMIN_HASH:await hashPassword('sample'),SESSION_SECRET:'a'.repeat(40),APP_ORIGIN:origin}
@@ -70,7 +88,12 @@ test('private API enforces session and origin, share uses read-only credentials'
   assert.equal((await invoke({op:'list'})).statusCode,401)
   const session=await invoke({op:'login',user:'admin',password:'sample'})
   const cookie=session['Set-Cookie'].split(';')[0]
-  assert.equal((await invoke({op:'list'},cookie)).statusCode,200)
+  assert.match(session['Set-Cookie'],/Max-Age=34560000$/)
+  const list=await invoke({op:'list'},cookie)
+  assert.equal(list.statusCode,200)
+  assert.match(list['Set-Cookie'],/Max-Age=34560000$/)
+  assert.ok(auth(env).valid(list['Set-Cookie'].split(';')[0]))
+  assert.match((await invoke({op:'logout'},cookie))['Set-Cookie'],/Max-Age=0$/)
   assert.equal((await invoke({op:'list'},cookie,'https://example.com')).statusCode,403)
   assert.equal((await invoke({op:'delete'})).statusCode,401)
   assert.equal((await invoke({op:'settings',capacityGB:20})).statusCode,401)

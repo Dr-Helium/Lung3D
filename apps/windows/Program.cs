@@ -48,7 +48,7 @@ internal sealed class Desktop : Form
         help.DropDownItems.Add("使用说明", null, (_, _) => Browse(Project));
         help.DropDownItems.Add("检查更新…", null, (_, _) => Browse(Project + "/releases/latest"));
         help.DropDownItems.Add("关于 Lung3D", null, (_, _) => MessageBox.Show(this,
-            $"Lung3D {Application.ProductVersion.Split('+')[0]} · Windows x64 R6\n仅供非商业研究，未经临床验证。", "关于 Lung3D"));
+            $"Lung3D {Application.ProductVersion.Split('+')[0]} · Windows x64 R7\n仅供非商业研究，未经临床验证。", "关于 Lung3D"));
         menu.Items.Add(help);
         Controls.Add(web);
         Controls.Add(menu);
@@ -108,10 +108,18 @@ internal sealed class Desktop : Form
             try { if (File.Exists(Preference)) preferred = File.ReadAllText(Preference); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
-            foreach (var gpu in Adapters.Available())
+            var adapters = Adapters.Available();
+            foreach (var gpu in adapters)
+                log.Write($"adapter={gpu.Id} name={gpu.Name.ReplaceLineEndings(" ")} vram_MB={gpu.Bytes >> 20} luid={gpu.Luid:X16} pci={gpu.Vendor:X4}:{gpu.Device:X4}");
+            var cuda = File.Exists(Path.Combine(Root, "cuda", "onnxruntime", "capi", "onnxruntime_providers_cuda.dll"));
+            log.Write($"cuda_package={cuda}");
+            foreach (var gpu in Adapters.Unique(adapters))
             {
-                log.Write($"adapter={gpu.Id} name={gpu.Name.ReplaceLineEndings(" ")} vram_MB={gpu.Bytes >> 20}");
-                AddDevice(gpu.Id.ToString(), $"DirectML {gpu.Id} · {gpu.Name}", preferred);
+                string dml = $"DirectML {gpu.Id} · {gpu.Name}";
+                string suffix = $" · {gpu.Bytes >> 20} MiB";
+                AddDevice(gpu.Id.ToString(), dml + suffix, preferred == dml ? dml + suffix : preferred);
+                if (cuda && gpu.Vendor == 0x10DE && gpu.Luid != 0)
+                    AddDevice($"cuda:{gpu.Id}:{gpu.Luid:X16}", $"CUDA · DXGI {gpu.Id} · {gpu.Name}" + suffix, preferred);
             }
             AddDevice("cpu", "CPU", preferred);
             var environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Profile, "WebView2"));

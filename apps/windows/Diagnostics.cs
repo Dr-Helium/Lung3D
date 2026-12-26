@@ -20,7 +20,7 @@ internal sealed class Diagnostics : IDisposable
     {
         Folder = Path.Combine(profile, "Logs");
         path = Path.Combine(Folder, $"Lung3D-{DateTime.Now:yyyyMMdd-HHmmss-fff}-{Environment.ProcessId}.log");
-        header = $"Lung3D {version} R6 OS={Environment.OSVersion.Version} arch={RuntimeInformation.ProcessArchitecture} threads={Environment.ProcessorCount}";
+        header = $"Lung3D {version} R7 OS={Environment.OSVersion.Version} arch={RuntimeInformation.ProcessArchitecture} threads={Environment.ProcessorCount}";
         Write(header);
         try
         {
@@ -76,11 +76,13 @@ internal sealed class Diagnostics : IDisposable
         @"(unknown|oom|commit|dll|device_removed|device_hung|scores) " +
         @"(engine|dicom_io|dicom_source|archive_io|inference(?:\.(?:isolated|onnx_backend|sliding_window))?|geometry|tubes|regions|lesions|other) [0-9]{1,6} -?[0-9]{1,12}\z");
     static readonly Regex Metric = new(
-        @"\AL3D (startup|pipe_ready|scipy_start|scipy_ready|config|config_unavailable|prepared|grid|volume|memory|worker|terminate|exit|timeout|fallback|session|runtime|ready|first|inferred|restore|network|finish)(?: -?\d{1,12}){0,8}\z",
+        @"\AL3D (startup|pipe_ready|scipy_start|scipy_ready|config|config_unavailable|prepared|grid|volume|memory|worker|terminate|exit|timeout|fallback|cuda_ready|cuda_fallback|session|runtime|ready|first|inferred|restore|network|finish)(?: -?\d{1,12}){0,8}\z",
         RegexOptions.CultureInvariant);
+    static readonly Regex Timing = new(
+        @"\AL3D timing (scan|read|prepare|preprocess|init|infer|restore|surface|tree|regions|lobar|package|total|cached) task=(0|117|291) ms=[0-9]{1,12} backend=(none|cpu|cuda|directml) fallback=[01]\z");
     public void Stderr(int pid, string? line)
     {
-        if (line == null || line.Length > 180 || (!Metric.IsMatch(line) && !Failure.IsMatch(line))) return;
+        if (line == null || line.Length > 180 || (!Timing.IsMatch(line) && !Metric.IsMatch(line) && !Failure.IsMatch(line))) return;
         lock (gate)
         {
             if (pid != engine) return;
@@ -88,7 +90,9 @@ internal sealed class Diagnostics : IDisposable
                 "startup" => "python_major_minor_patch numpy_major_minor",
                 "volume" => "CT_MB",
                 "memory" => "input_MB blend_MB patch_MB",
-                "session" => "ORT_major_minor_patch DML_available",
+                "session" => "ORT_major_minor_patch DML_available CUDA_available",
+                "cuda_ready" => "CUDA_ordinal",
+                "cuda_fallback" => "retry_DirectML_adapter",
                 "ready" => "adapter (-1=CPU)",
                 "timeout" => "limit_s first_patch",
                 "error" => "type reason module line winerror",
@@ -114,7 +118,7 @@ internal sealed class Diagnostics : IDisposable
             var stage = root.GetProperty("stage").GetString() ?? "";
             // Only generated stage names and numeric counters, never metadata.
             string[] phases = ["检索 CT 序列", "读取轴位影像", "载入肺叶分割网络", "载入气道与血管分割网络",
-                "初始化影像处理组件", "读取分割配置", "CT 预处理", "分配图块内存", "分割肺叶", "分割血管与气道", "CPU", "DirectML",
+                "初始化影像处理组件", "读取分割配置", "CT 预处理", "分配图块内存", "分割肺叶", "分割血管与气道", "CPU", "DirectML", "CUDA",
                 "生成三维表面", "提取中心线", "拟合平滑分支", "生成肺叶及估算肺段", "追踪肺叶分支", "压缩轴位影像"];
             var phase = phases.FirstOrDefault(s => stage.StartsWith(s, StringComparison.Ordinal)) ?? "progress";
             if (stage.Contains("高斯滤波")) phase += " filter";

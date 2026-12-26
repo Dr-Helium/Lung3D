@@ -10,6 +10,10 @@
 
 「计算设备」可选 CPU 或按编号列出的显卡。首次选专用显存最大的一张硬件适配器，无适配器时使用 CPU。NVIDIA 和 AMD 共用 [ONNX Runtime DirectML](https://onnxruntime.ai/docs/execution-providers/DirectML-ExecutionProvider.html)，需要支持 DirectX 12 的显卡和驱动。无需另装 CUDA 或 ROCm。进度文字显示推理会话使用的后端，部分算子仍可能由 CPU 执行。显卡初始化或单个图块超过 90 秒、报错或分数非有限时改用 CPU，CPU 初始化及单个图块的超时分别为 300 秒。成功重建后在 `%LOCALAPPDATA%\Lung3D\device.txt` 记录实际使用的设备，启动时按编号和名称匹配。模型转换和设备差异可能导致少量体素分类不同。
 
+**Windows R7 本地测试版**　默认仍用 DirectML。可将独立 CUDA 扩展解压到与主包相同的目录，合并 Lung3D 文件夹，或直接使用含 CUDA 的整合包。重启后在「计算设备」选择 CUDA。CUDA 失败时先重试对应的 DirectML，再回退 CPU。同名设备按 DXGI 编号区分，日志保留原始适配器标识。仅用于实机测试，未验证速度或精度。
+
+**重建耗时**　Windows 从「帮助 → 导出本次诊断日志…」获取，Mac 新构建从「帮助 → 打开重建耗时日志文件夹」查看 `timing.log`。搜索 `L3D timing total` 查看从引擎收到重建指令到模型包生成的毫秒数，读取和界面显示另计。各阶段说明及跑分方法见[性能测试](docs/windows-porting.md#r7-性能测试)。
+
 **Windows R6**　启动时在鼠标所在屏幕居中打开普通窗口，默认 1440 × 900 逻辑像素，宽高分别不超过可用工作区的 90%。可手动最大化。
 
 **Windows R5**　修复肺段定位时三维样条输入与 SciPy 1.15 不兼容导致的树形生成失败。新重建完成后窗口标题会标明「平滑树形」或提示仅显示分割表面。旧包若只有原始分割表面，需要重新导入原始 CT 重建。请另存新包，保留原有标记。
@@ -212,6 +216,23 @@ npm test -- /path/to/ct.zip
 按上述步骤准备 Node.js、uv、Python 3.12 环境和可信权重，另需 .NET SDK（本机用 9.0.306，目标 net8.0-windows）、curl。运行 `npm run build:windows`，产物位于 `dist/windows/0.5.1/`。构建过程需要下载 NuGet 包、Python 嵌入版、LibArchive.Net 和 Windows wheels。只打包推理所需的 ONNX 文件及配置。
 
 默认读取 Mac 构建目录内的 weights，也可用 `LUNG_RUNTIME=/Applications/Lung3D.app/Contents/Resources npm run build:windows` 指定已安装版本。没有现成权重时从 models/source 导出。转换使用固定尺寸 FP32 图块、opset 17，分别对两个网络做合成输入对照。仅在确认本地模型与配置未变时可用 `REUSE_ONNX=1 npm run build:windows` 复用 local/windows/weights。Windows 发布前还需分别在 CPU、NVIDIA、AMD 实机验证自检、导入重建、取消、截图、未保存提醒及模型回读。
+
+可选运行 `local/.venv/bin/python apps/windows/build_cuda.py` 生成独立 CUDA 扩展包。依赖由 `apps/windows/requirements-cuda.txt` 固定，GPU 和 DirectML 两套 ONNX Runtime 由独立进程加载。只在 NVIDIA Windows 实机上验收 CUDA，分发前另核对第三方许可。
+
+### 独立跑分 PostBench 2
+
+从已有构建生成 `dist/postbench/` 下的独立 ZIP。Windows 使用基础 ZIP。Mac 使用本地 App 的 Python 和权重，另需 Windows 模型导出步骤生成的 `local/windows/weights` 和 Mac 版 `local/windows/export/onnxruntime`。两套权重须来自同一基线。
+
+```sh
+local/.venv/bin/python apps/postbench/build.py windows
+local/.venv/bin/python apps/postbench/build.py macos
+```
+
+完整解压，Windows 双击 `Start.cmd`，Mac 双击 `Start.command`。已有 Windows R7 时，可只解压 `PostBench2-for-R7.zip` 到 `Lung3D.exe` 同级，运行 `PostBench2.cmd`。选取同一份可信 CT 压缩包，自动选择有效层数最多的序列。命令行可传入压缩包或文件夹路径。完成后只需查看或反馈同目录 `PostBench2-*.log`。不修改桌面版，不保存患者影像和模型。重新打包前移走原输出目录以保留日志。
+
+默认运行一次完整分割和两套 CPU 图块测试。独立包的 `CPU-only` 入口只做 CPU 抽样，无需重复运行。CPU 使用 ONNX Runtime，Mac 的抽样成绩不代表桌面版 PyTorch CPU 回退性能。
+
+几何对照使用同一份标签对比原始几何处理与并行方案，分别验证 CT 体素、四份 GLB 和归档各文件是否一致。估算单次收益时优先看 `with_startup_ms`，只比较 `valid=True` 的行。测试中的最佳单次成绩还需要多例复测，详见[实验说明](docs/windows-porting.md#postbench-独立实验)。
 
 ### 查看器与桌面通信
 

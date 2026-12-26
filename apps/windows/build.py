@@ -77,6 +77,7 @@ def build(app):
             "-r", here / "requirements.txt")
     shutil.copy("LICENSE", app)
     shutil.copy(here / "check.py", app)
+    shutil.copy(here / "benchmark.py", app)
     shutil.copy(here / "README.txt", app)
     for path in app.rglob("*"):
         if path.is_file() and (path.suffix.lower() in {".dcm", ".whl", ".pdb"} or

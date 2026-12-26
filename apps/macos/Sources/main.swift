@@ -91,6 +91,12 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScript
         }
     }
 
+    @objc private func openTimings(_ sender: Any?) {
+        let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Lung3D")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(folder)
+    }
+
     @objc private func openProject(_ sender: Any?) {
         NSWorkspace.shared.open(Updates.project)
     }
@@ -196,6 +202,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScript
         appItem.submenu = items
         let help = NSMenu(title: "帮助")
         help.addItem(withTitle:"Lung3D 帮助（GitHub）", action:#selector(openProject(_:)), keyEquivalent:"?").target = self
+        help.addItem(withTitle:"打开重建耗时日志文件夹", action:#selector(openTimings(_:)), keyEquivalent:"").target = self
         menu.addItem(withTitle:help.title, action:nil, keyEquivalent:"").submenu = help
         NSApp.mainMenu = menu
         NSApp.helpMenu = help
@@ -223,6 +230,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScript
         worker = proc
         input = Pipe()
         proc.executableURL = root.appendingPathComponent("python/bin/python3.12")
+        proc.environment = ProcessInfo.processInfo.environment.merging(["LUNG_TIMING": "1"]) { _, new in new }
         proc.arguments = ["-I","-B","-u",root.appendingPathComponent("engine.py").path]
         proc.standardInput = input
         proc.standardOutput = output

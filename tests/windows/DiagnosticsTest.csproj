@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../apps/windows/Diagnostics.cs" />
+    <Compile Include="../../apps/windows/Adapters.cs" />
   </ItemGroup>
 </Project>

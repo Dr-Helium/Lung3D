@@ -3,7 +3,7 @@ from math import prod
 import multiprocessing as mp
 import os
 import sys
-from time import monotonic
+from time import monotonic, monotonic_ns
 
 import numpy as np
 
@@ -16,9 +16,14 @@ def _worker(pipe, buffer, folder, config, device):
 
     try:
         pipe.send(("metric", ("runtime",)))
-        import onnxruntime as ort
+        if device.startswith("cuda:"):
+            from .cuda import load_runtime
+            ort = load_runtime(folder.parents[1])
+        else:
+            import onnxruntime as ort
         pipe.send(("metric", ("session", *map(int, ort.__version__.split(".")[:3]),
-                                int("DmlExecutionProvider" in ort.get_available_providers()))))
+                                int("DmlExecutionProvider" in ort.get_available_providers()),
+                                int("CUDAExecutionProvider" in ort.get_available_providers()))))
         model = Predictor(folder, config, device, strict=True)
         scores = np.frombuffer(buffer, np.float32).reshape(model.shape)
         pipe.send(("ready", model.device))
@@ -43,7 +48,10 @@ class IsolatedPredictor:
     def __init__(self, folder, config, status):
         self.folder, self.config, self.status = folder, config, status
         self.adapter = os.environ.get("LUNG_DEVICE", "0")
-        self.device = "CPU" if self.adapter == "cpu" else f"DirectML {self.adapter}"
+        self.device = ("CUDA" if self.adapter.startswith("cuda:") else
+                       "CPU" if self.adapter == "cpu" else f"DirectML {self.adapter}")
+        self.init_ns = 0
+        self.fallback = False
         self.ctx = mp.get_context("spawn")
         shape = (config["classes"], *config["patch_size"])
         self.buffer = self.ctx.RawArray("f", prod(shape))
@@ -89,7 +97,10 @@ class IsolatedPredictor:
         finally:
             child.close()
         self._wait("初始化网络")
-        emit("ready", -1 if self.adapter == "cpu" else int(self.adapter))
+        if self.adapter.startswith("cuda:"):
+            emit("cuda_ready", int(self.device.split()[1]))
+        else:
+            emit("ready", -1 if self.adapter == "cpu" else int(self.adapter))
 
     def close(self):
         if self.process is None:
@@ -111,7 +122,11 @@ class IsolatedPredictor:
         while True:
             try:
                 if self.process is None:
-                    self._start()
+                    start = monotonic_ns()
+                    try:
+                        self._start()
+                    finally:
+                        self.init_ns += monotonic_ns() - start
                 phase = "计算首个图块" if self.first else "计算图块"
                 if self.first:
                     emit("first")
@@ -128,6 +143,16 @@ class IsolatedPredictor:
                 self.close()
                 if self.adapter == "cpu":
                     raise RuntimeError(f"CPU 推理失败 · {exc or '进程退出'}") from exc
+                self.fallback = self.first = True
+                if self.adapter.startswith("cuda:"):
+                    parts = self.adapter.split(":")
+                    if len(parts) == 3:
+                        emit("cuda_fallback", int(parts[1]))
+                        self.adapter = os.environ["LUNG_DEVICE"] = parts[1]
+                        self.device = f"DirectML {self.adapter}"
+                        self.status(f"CUDA 不可用，切换到 {self.device}")
+                        continue
+                    raise RuntimeError("CUDA benchmark failed") from exc
                 emit("fallback", int(self.adapter))
                 # Keep the second network on CPU for the same reconstruction.
                 self.adapter = os.environ["LUNG_DEVICE"] = "cpu"

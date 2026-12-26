@@ -22,12 +22,14 @@ class Predictor:
         self.device = device or ("mps" if torch.backends.mps.is_available() else (
             "cuda" if torch.cuda.is_available() else "cpu"
         ))
+        self.fallback = False
         try:
             self.net.to(self.device)
         except RuntimeError:
             if self.device == "cpu":
                 raise
             self.net.cpu()
+            self.fallback = True
             self.device = "cpu"
 
     def __call__(self, patch):
@@ -45,6 +47,7 @@ class Predictor:
                     raise
             if self.device == "cpu":
                 raise ValueError("推理数值异常")
+            self.fallback = True
             self.device = "cpu"
             pred = self.net.cpu()(t)[0].numpy()
             if not np.isfinite(pred).all():

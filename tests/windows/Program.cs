@@ -1,5 +1,10 @@
 using System.Text.Json;
 
+var gpus = Adapters.Unique([
+    new(0, "4090", 24, 11, 0x10DE, 1), new(1, "4090", 24, 11, 0x10DE, 1),
+    new(2, "4090", 24, 12, 0x10DE, 1), new(3, "unknown", 0, 0, 0, 0)]);
+if (!gpus.Select(g => g.Id).SequenceEqual(new uint[]{0, 2, 3})) throw new Exception("GPU identity");
+
 var dir = Directory.CreateTempSubdirectory("lung-log-");
 try
 {
@@ -8,6 +13,9 @@ try
     const string secret = @"C:\Users\张某\private-123.dcm";
     log.Watch(pid);
     log.Stderr(pid, "L3D network 291");
+    log.Stderr(pid, "L3D timing infer task=117 ms=8123 backend=cuda fallback=0");
+    log.Stderr(pid, "L3D timing infer task=117 ms=8123 backend=cuda fallback=0 " + secret);
+    log.Stderr(pid, "L3D cuda_fallback 2");
     log.Stderr(pid, $"L3D worker {pid}");
     log.Stderr(pid, "L3D error RuntimeError oom inference.onnx_backend 43 0");
     log.Stderr(pid, "L3D fallback 1");
@@ -24,7 +32,7 @@ try
     var text = File.ReadAllText(file);
     if (text.Contains("private-123") || text.Contains("张某") || text.Contains("network 117") ||
         !text.Contains("分割肺叶 65% 2/18") || !text.Contains("RuntimeError oom") ||
-        !text.Contains("fallback 1") || !text.Contains($"inference={pid}:cpu_ms") ||
+        !text.Contains("ms=8123 backend=cuda") || !text.Contains("cuda_fallback 2") || !text.Contains("fallback 1") || !text.Contains($"inference={pid}:cpu_ms") ||
         text.Split("sample ").Length < 5)
         throw new Exception("Log filtering, heartbeat or export failed\n" + text);
     log.Watch(0);

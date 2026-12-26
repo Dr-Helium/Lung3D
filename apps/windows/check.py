@@ -13,13 +13,19 @@ import regions
 import tubes
 import fast_simplification
 import trimesh
-import onnxruntime as ort
+gpu = sys.argv[1] if len(sys.argv) > 1 else "cpu"
+if gpu.startswith("cuda:"):
+    from inference.cuda import load_runtime
+    ort = load_runtime(root)
+    provider = "CUDAExecutionProvider"
+else:
+    import onnxruntime as ort
+    provider = "DmlExecutionProvider"
 from inference.onnx_backend import Predictor
 
 import dicom_source
 dicom_source._libarchive()
 print("Providers:", ort.get_available_providers())
-gpu = sys.argv[1] if len(sys.argv) > 1 else "cpu"
 for task in (117, 291):
     folder = root / "weights" / f"Dataset{task}"
     config = json.loads((folder / "inference.json").read_text())
@@ -31,11 +37,11 @@ for task in (117, 291):
             model = Predictor(folder, config, gpu, profile=str(Path(tmp) / "test"))
             result = model(patch).argmax(0)
             if model.device == "cpu":
-                raise RuntimeError("DirectML unavailable or fell back to CPU")
+                raise RuntimeError("GPU unavailable or fell back to CPU")
             events = json.loads(Path(model.session.end_profiling()).read_text(encoding="utf8"))
-            count = sum(e.get("args", {}).get("provider") == "DmlExecutionProvider" for e in events)
+            count = sum(e.get("args", {}).get("provider") == provider for e in events)
             agreement = np.mean(reference == result)
-            print(task, model.device, "DML kernel events:", count, "CPU agreement:", agreement)
+            print(task, model.device, "GPU kernel events:", count, "CPU agreement:", agreement)
             if not count or agreement < 0.999:
                 raise RuntimeError("Check GPU execution and numerical results")
             del model

@@ -202,3 +202,71 @@ class DiagnosticTests(TestCase):
                 predictor(np.zeros((3, 3, 3), dtype="f"))
             emit.assert_any_call("exit", 17)
             emit.assert_any_call("worker", 0)
+
+
+def _cuda_failure(pipe, buffer, folder, config, device):
+    if device.startswith("cuda:"):
+        pipe.send(("error", "CUDA unavailable"))
+        return
+    pipe.send(("ready", f"DirectML {device}"))
+    pipe.recv()
+    scores = np.frombuffer(buffer, np.float32).reshape(2, 3, 3, 3)
+    scores[1] = scores[0] * 3
+    pipe.send(("done", f"DirectML {device}"))
+
+
+class CudaTests(TestCase):
+    def test_match_luid_instead_of_dxgi_index(self):
+        from inference.cuda import cuda_ordinal
+        from unittest.mock import MagicMock
+        driver = MagicMock()
+        driver.cuInit.return_value = 0
+        def set_value(ptr, value):
+            ptr._obj.value = value
+            return 0
+        driver.cuDeviceGetCount.side_effect = lambda ptr: set_value(ptr, 2)
+        driver.cuDeviceGet.side_effect = set_value
+        driver.cuDeviceGetLuid.side_effect = lambda ptr, mask, dev: set_value(ptr, 0xaa + dev.value)
+        self.assertEqual(cuda_ordinal("cuda:0:ab", driver), 1)
+        with self.assertRaises(RuntimeError):
+            cuda_ordinal("cuda:0:cd", driver)
+
+    def test_cuda_provider_and_implicit_fallback(self):
+        from inference.onnx_backend import Predictor
+        from pathlib import Path
+        from unittest.mock import MagicMock
+        ort = MagicMock()
+        session = ort.InferenceSession.return_value
+        session.get_providers.return_value = ["CUDAExecutionProvider", "CPUExecutionProvider"]
+        with patch.dict("sys.modules", onnxruntime=ort):
+            config = dict(classes=2, patch_size=[3]*3)
+            net = Predictor(Path("."), config, "cuda:1", strict=True)
+            self.assertEqual(net.device, "CUDA 1")
+            provider, options = ort.InferenceSession.call_args.kwargs["providers"][0]
+            self.assertEqual(provider, "CUDAExecutionProvider")
+            self.assertEqual(options["device_id"], 1)
+            self.assertEqual(options["use_tf32"], 0)
+            session.get_providers.return_value = ["CPUExecutionProvider"]
+            with self.assertRaises(RuntimeError):
+                Predictor(Path("."), config, "cuda:1", strict=True)
+
+    def test_retry_matching_directml_and_remember(self):
+        import os
+        from inference.isolated import IsolatedPredictor
+        with patch.dict(os.environ, LUNG_DEVICE="cuda:3:abcdef"), patch("inference.isolated._worker", _cuda_failure):
+            net = IsolatedPredictor(None, dict(classes=2, patch_size=[3]*3), lambda _: None)
+            try:
+                x = np.ones((3, 3, 3), "f")
+                np.testing.assert_equal(net(x), [x, x * 3])
+                self.assertEqual(net.device, "DirectML 3")
+                self.assertTrue(net.fallback)
+                self.assertGreater(net.init_ns, 0)
+                self.assertEqual(os.environ["LUNG_DEVICE"], "3")
+            finally:
+                net.close()
+
+    def test_timing_only_structured_fields(self):
+        from inference import timing
+        with patch.object(timing.sys, "platform", "win32"), patch.object(timing, "emit") as out:
+            timing.record("infer", 12567000, 117, "DirectML 3", True)
+            out.assert_called_once_with("timing", "infer task=117 ms=12 backend=directml fallback=1")

@@ -15,6 +15,10 @@
 <link rel="stylesheet" href="/admin.css">
 <header><div><!--logo--><strong>Lung3D<span>Share</span></strong><button id="logout" hidden>退出登录</button></div></header>
 <main>
+<section id="loadError" hidden>
+  <p role="alert">模型库加载失败，请检查连接后重试。</p>
+  <button id="retry" class="primary">重试</button>
+</section>
 <form id="login" hidden>
   <h1>管理员登录</h1>
   <label>用户名<input name="user" autocomplete="username" required></label>

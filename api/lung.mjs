@@ -32,6 +32,8 @@ export function handler(env,connect=storage){
         return send({ok:true})
       }
       if(!session.valid(h.cookie))fail(401,'请登录')
+      // Refresh the browser lifetime on library visits, including valid legacy sessions.
+      if(op==='list')res.setHeader('Set-Cookie',session.cookie(true))
       const store=models()
       if(op==='test'){
         const reader=connect(env,true)

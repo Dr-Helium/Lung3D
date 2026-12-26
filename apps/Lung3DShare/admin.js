@@ -238,7 +238,7 @@ ui.login.onsubmit=e=>{
   run(async()=>{
     await request('login',Object.fromEntries(new FormData(ui.login)))
     ui.login.reset()
-    await refresh()
+    await loadLibrary()
   },e.submitter)
 }
 ui.logout.onclick=()=>run(async()=>{await request('logout');signedIn(false)})
@@ -326,6 +326,13 @@ ui.send.onsubmit=e=>{
   },e.submitter)
 }
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
-run(async()=>{
-  try{await refresh()}catch(e){signedIn(false);if(e.status!==401)throw e}
-})
+async function loadLibrary(){
+  ui.login.hidden=ui.loadError.hidden=true
+  try{await refresh()}catch(e){
+    if(e.status===401)return signedIn(false)
+    ui.loadError.hidden=false
+    throw e
+  }
+}
+ui.retry.onclick=()=>run(loadLibrary,ui.retry)
+run(loadLibrary)

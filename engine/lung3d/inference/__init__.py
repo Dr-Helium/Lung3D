@@ -10,6 +10,8 @@ else:
     from .pytorch import Predictor
 from .sliding_window import blend
 from .diagnostics import emit
+from time import monotonic_ns
+from .timing import record
 
 
 @lru_cache(maxsize=2)
@@ -50,7 +52,10 @@ def predict(v, spacing, task, root, progress):
     emit("grid", task)
     windows = sys.platform == "win32"
     if not windows:
+        start = monotonic_ns()
         net = Predictor(folder, q)
+        record("init", monotonic_ns() - start, task, net.device, net.fallback)
+    start = monotonic_ns()
     scale = np.array(spacing[::-1]) / q["spacing"]
     if np.prod(np.ceil(scale * v.shape)) > 145000000:
         raise ValueError("物理范围过大，请选择胸部 CT")
@@ -73,6 +78,7 @@ def predict(v, spacing, task, root, progress):
     if any(n > length for length, n in zip(orig, size)):
         x = np.pad(x, [(0, max(0, n - length)) for length, n in zip(orig, size)])
 
+    record("preprocess", monotonic_ns() - start, task)
     percent = 65 if lobes else 3
 
     def report(done, total):
@@ -83,6 +89,7 @@ def predict(v, spacing, task, root, progress):
             f"{stage} · {net.device.upper()} · {done}/{total}",
         )
 
+    start = monotonic_ns()
     if windows:
         emit("memory", x.nbytes >> 20, (q["classes"] * size[0] * x.shape[1] * x.shape[2] * 4) >> 20,
              (q["classes"] * int(np.prod(size)) * 4) >> 20)
@@ -93,6 +100,11 @@ def predict(v, spacing, task, root, progress):
     finally:
         if windows:
             net.close()
+    init = net.init_ns if windows else 0
+    if windows:
+        record("init", init, task, net.device, net.fallback)
+    record("infer", monotonic_ns() - start - init, task, net.device, net.fallback)
+    start = monotonic_ns()
     emit("restore", task)
     del x, net
     lab = lab[:orig[0], :orig[1], :orig[2]]
@@ -105,5 +117,6 @@ def predict(v, spacing, task, root, progress):
         grid_mode=True,
         mode="nearest",
     )
+    record("restore", monotonic_ns() - start, task)
     emit("finish", task)
     return result

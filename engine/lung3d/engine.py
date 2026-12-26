@@ -11,6 +11,8 @@ import archive_io
 import dicom_io
 import geometry as surfaces
 import inference
+from time import monotonic_ns
+from inference.timing import timed, record
 from inference.diagnostics import emit, failure
 from archive_io import jpeg
 from dicom_io import import_grid
@@ -73,7 +75,7 @@ def run():
     v = data = archive = mesh = labels = original = anatomy = lobar = None
     job = None
 
-    def reconstruct():
+    def reconstruct(start, cached):
         nonlocal labels, mesh, data, original, anatomy, lobar
         try:
             if mesh is None:
@@ -84,11 +86,13 @@ def run():
                     log_exception()
                     lobes = None
                 terminals = {}
-                surface = geometry(labels, meta["spacing"])
+                with timed("surface"):
+                    surface = geometry(labels, meta["spacing"])
                 try:
                     from tubes import schematic, lobar_meshes
                     branches = {}
-                    mesh = schematic(labels, meta["spacing"], progress, terminals, branches)
+                    with timed("tree"):
+                        mesh = schematic(labels, meta["spacing"], progress, terminals, branches)
                     original = surface
                 except Exception:
                     # A missing or degenerate skeleton must not block surface review.
@@ -97,16 +101,28 @@ def run():
                 if lobes is not None:
                     try:
                         from regions import regions
-                        anatomy = regions(lobes, meta["spacing"], terminals, progress)
+                        with timed("regions"):
+                            anatomy = regions(lobes, meta["spacing"], terminals, progress)
                     except Exception:
                         log_exception()
                     if anatomy and original:
                         try:
-                            lobar = lobar_meshes(branches, lobes, meta["spacing"], progress)
+                            with timed("lobar"):
+                                lobar = lobar_meshes(branches, lobes, meta["spacing"], progress)
                         except Exception:
                             log_exception()
-                    del lobes
-            data = package(meta, v, [], mesh, original, anatomy, lobar)
+                    if os.getenv("LUNG_TIMING") != "stderr":
+                        del lobes
+            with timed("package"):
+                data = package(meta, v, [], mesh, original, anatomy, lobar)
+            record("cached" if cached else "total", monotonic_ns() - start)
+            if not cached and os.getenv("LUNG_TIMING") == "stderr":
+                # Benchmark only. Compare outputs outside the timed section.
+                from hashlib import sha256
+                for name, value in (("labels", labels), ("lobes", lobes), ("mesh", mesh),
+                                    ("surface", original), ("regions", anatomy), ("lobar", lobar)):
+                    if value is not None:
+                        print("L3D digest", name, sha256(value).hexdigest(), file=sys.stderr, flush=True)
             if sys.platform == "win32":
                 send(computeDevice=os.environ["LUNG_DEVICE"], smooth=bool(original), lobar=bool(lobar))
             send(model=encode(mesh), original=encode(original) if original else None, regions=encode(anatomy) if anatomy else None, lobar=encode(lobar) if lobar else None, size=len(data))
@@ -134,11 +150,13 @@ def run():
                     data, archive, meta, mesh, original, anatomy, lobar = archive_io.open_model(path)
                     send(meta=meta, model=encode(mesh), original=encode(original) if original else None, regions=encode(anatomy) if anatomy else None, lobar=encode(lobar) if lobar else None, size=len(data))
                 else:
-                    groups = scan(path)
+                    with timed("scan"):
+                        groups = scan(path)
                     send(groups=[g[0] for g in groups])
             elif op == "select":
                 meta = groups[req["index"]][0]
-                v = read(path, groups[req["index"]])
+                with timed("read"):
+                    v = read(path, groups[req["index"]])
                 emit("volume", v.nbytes >> 20)
                 send(meta=meta)
             elif op == "slice":
@@ -163,15 +181,17 @@ def run():
                 point = segment(v, meta["spacing"], req["seed"])
                 send(lesion=refine(point, labels))
             elif op == "build":
+                start = monotonic_ns()
                 if sys.platform == "win32":
                     os.environ["LUNG_DEVICE"] = str(req.get("device", "0"))
                     try:
-                        inference.prepare_windows(root, progress)
+                        with timed("prepare"):
+                            inference.prepare_windows(root, progress)
                     except Exception as err:
                         log_exception()
                         send(buildError="初始化预处理失败 · " + str(err)[:140])
                         continue
-                job = Thread(target=reconstruct, name="reconstruction")
+                job = Thread(target=reconstruct, args=(start, mesh is not None), name="reconstruction")
                 job.start()
             elif op == "save":
                 if archive is not None:
