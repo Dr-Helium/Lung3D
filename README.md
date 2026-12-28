@@ -134,6 +134,15 @@ Lung3DShare 用于把已重建的模型分享给电脑或手机用户。管理�
 
 开发时从仓库根目录执行 `npm run build:web`。可将生成的单个 HTML 文件放到静态服务器，不要将本地病例一起发布。此离线页面无上传、分享链接或访问管理功能。浏览器需支持 WebGL 2 和 DecompressionStream 的 deflate-raw 模式。已在 Chrome 离线验证。
 
+### 本机 R2 传输测试
+
+使用 Node.js 22.12+ 和 npm ci 安装的依赖。按 [正式部署说明](docs/Lung3DShare.md#cloudflare-r2-部署) 配置私有桶、正式站点 CORS 和 local/.env.share 两套凭据，先完成存储验收。仅本人可读，勿提交。
+
+执行 `npm run test:r2`，在浏览器访问 http://127.0.0.1:8787/ 。该命令生成 dist/r2/index.html 并启动本机转发服务。点击「R2 设置」可查配置。先用 32 MB 随机数据，再按需选择已脱敏且获准上传的 .lung3d。经本机服务流式上传并下载，无需为本地地址开放 CORS，逐字节核对后打开下载的模型。平均 MB/s 按请求开始到响应完成计算，含本机转发与网络等待，不含校验和渲染。正常完成后服务删除本次对象，中断后请检查桶内 checks/。按 Ctrl+C 停止服务。
+
+服务运行时可另开终端执行 `node tests/viewer/r2.mjs`，可追加可信模型路径。Chrome 拦截模拟传输，实际网速需连接 R2 验证。
+
+
 ## 桌面版使用
 
 1. 点击「选择压缩包或文件夹」，打开包含 DICOM 影像的 ZIP、RAR、7Z 或文件夹。文件夹会递归检索子目录，跳过隐藏项和符号链接，影像文件无需扩展名。
@@ -220,6 +229,17 @@ npm test -- /path/to/ct.zip
 同一病例和后端可运行 `LUNG_REFERENCE="$PWD/local/reference.json" npm test -- /path/to/ct.zip`。首次成功后写入两份标签及三个 GLB 的 SHA-256，后续运行逐项比对。不同病例使用独立文件。此检查用于发现字节变化，不代表临床准确性。
 
 `npm test` 运行归档格式、桌面消息接口和引擎单元测试，在 macOS 上还会离线验证版本比较和每日检查逻辑。引擎测试使用已构建 App 的 Python 和仓库内的源码。完整推理测试使用两个固定测试点，需至少 334 × 245 × 181 的胸部序列。仓库不包含运行时、权重或病例。
+
+### 独立 PACS 客户端
+
+[packages/pacs-client](packages/pacs-client/README.md) 封装 RSVS v3 查询、序列选择及 DICOM 下载，保留 Python API 与命令行。它使用独立环境，桌面应用和 Web 构建均不依赖此包。站点配置放在已忽略的 `local/pacs-client/site.local.json`，凭据仅在运行时提供。
+
+~~~sh
+uv venv --python 3.13 local/pacs-client/venv
+uv pip install --python local/pacs-client/venv/bin/python -e packages/pacs-client
+local/pacs-client/venv/bin/pacs-client --list
+local/pacs-client/venv/bin/python -m unittest discover -s packages/pacs-client/tests -v
+~~~
 
 ### 从 Mac 构建 Windows x64 包
 

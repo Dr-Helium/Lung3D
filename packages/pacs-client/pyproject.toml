@@ -1,0 +1,22 @@
+[build-system]
+requires = ["uv_build>=0.12,<0.13"]
+build-backend = "uv_build"
+
+[project]
+name = "pacs-client"
+version = "0.1.0"
+description = "Standalone Lung3D RSVS client and DICOM download CLI"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["pydicom>=3.0.1,<4", "pycryptodome>=3.23,<4"]
+
+[project.scripts]
+pacs-client = "pacs_client.cli:main"
+
+[tool.ruff]
+line-length = 100
+
+[tool.uv.build-backend]
+source-include = ["site.example.json", "tests/*.py"]
+source-exclude = ["**/site.local.json", "**/site.*.local.json", "**/*.har", "**/*.dcm", "**/*.log"]
+wheel-exclude = ["**/site.local.json", "**/site.*.local.json", "**/*.har", "**/*.dcm", "**/*.log"]

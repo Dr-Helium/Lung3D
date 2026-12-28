@@ -3,6 +3,7 @@
   "version": "0.5.2",
   "private": true,
   "scripts": {
+    "test:r2": "node apps/web/build.mjs --r2 && node apps/web/server.mjs",
     "build:web": "node apps/web/build.mjs",
     "build:macos": "bash apps/macos/build.sh",
     "test": "node --test tests/viewer/*.test.mjs tests/format/archive.test.mjs && bash scripts/test.sh",

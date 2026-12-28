@@ -12,8 +12,9 @@ document.querySelector('#open').textContent='打开模型'
 document.querySelector('#snapshot').textContent='保存视图'
 
 const load=browserViewer(()=>picker.click())
+const select=R2_TEST?require('./probe.js').install(load):load
 picker.onchange=()=>{
   const file=picker.files[0]
   picker.value=''
-  if(file)load(file)
+  if(file)select(file)
 }

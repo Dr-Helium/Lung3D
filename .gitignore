@@ -24,3 +24,10 @@ node_modules
 
 /tests/windows/bin/
 /tests/windows/obj/
+
+# PACS private site profiles, captures and CLI diagnostics
+site.local.json
+site.*.local.json
+*.har
+/logs/test-*.log
+/demo-output/

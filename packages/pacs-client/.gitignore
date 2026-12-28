@@ -1,0 +1,9 @@
+.venv/
+dist/
+site*.json
+!site.example.json
+*.har
+*.part
+logs/
+demo-output/
+.ruff_cache/

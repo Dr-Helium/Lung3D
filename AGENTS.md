@@ -15,7 +15,8 @@ Mac 构建沿用 PyTorch MPS、原始 FP32 权重及 CPU 回退。历史方案�
 | `apps/macos/` | macOS 宿主。入口 `Sources/main.swift`，更新检查见 `Sources/Updates.swift` 和 `tests/macos/`，应用配置 `Resources/Info.plist`，打包入口 `build.sh`。 |
 | `apps/Lung3DShare/` | 在线管理页和访客查看页。根页面由 entry.js 按地址加载 admin.js 或 view.js，共用 apps/web/browser.js 读取归档。 |
 | `api/lung.mjs` | Vercel API 入口。服务端认证、目录、恢复和对象存储适配放在 deploy/Lung3DShare/，测试放在 tests/Lung3DShare/。可选 Turso 目录见 deploy/Lung3DShare/sqlite.mjs，生产构建时由 apps/Lung3DShare/build.mjs 初始化空表。 |
-| `apps/web/` | 浏览器入口 `main.js`、响应式覆盖样式 `viewer.css`、单文件构建 `build.mjs`。产物为 `dist/web/index.html`。 |
+| `apps/web/` | 浏览器入口 `main.js`、响应式覆盖样式 `viewer.css`、单文件构建 `build.mjs`。产物为 `dist/web/index.html`。本机 R2 测速用 `npm run test:r2`，入口 probe.js、server.mjs，产物 dist/r2/index.html，模拟验证见 tests/viewer/r2.mjs。 |
+| `packages/pacs-client/` | 独立 Python 库，入口 `src/pacs_client/client.py`，院内 RSVS 适配见 `hospital.py`，命令行 `pacs-client` 见 `cli.py`。测试用 `local/pacs-client/venv/bin/python -m unittest discover -s packages/pacs-client/tests -v`。站点配置留在 `local/pacs-client/`，禁止打包真实配置与病例。 |
 | `packages/format/javascript/` | `archive.mjs` 提供 `openArchive(file)`，返回模型数据 `payload` 和按层读取 JPEG 的 `slice(z)`。`zip.mjs` 管目录索引、解压和 CRC 校验。 |
 | `tests/format/` | 合成归档测试及与 Python zipfile 的逐文件比对。 |
 | `packages/workbench/` | 共用工作区，桌面入口为 `src/desktop.js`。页面和样式在 `index.html`，交互、阅片、重建控制和浏览布局在 `src/ui.js`。 |

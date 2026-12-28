@@ -1,0 +1,13 @@
+{
+  "base": "https://pacs.example.invalid",
+  "objects": ["https://images.example.invalid:9020"],
+  "ca_file": "",
+  "login": {"path": "/example/login", "fields": {"username": "{user}", "password": "{password}"}, "success_key": "success", "success_value": true},
+  "search": {"path": "/Home/GetWorkListView", "method": "POST", "fields": {"AccessionNumber": "{acc}", "StartTime": "{start}", "EndTime": "{end}", "StudiesModalities": "{types}", "CurrentPageIndex": "{page}"}},
+  "types": {"CT":"CT","PET":"PET","CT,PET":"CT,PET"},
+  "columns": {"acc":0,"date":1,"type":2,"ref":3},
+  "report": {"path": "/Report/Report/", "fields":{"Checkparams":"{ref}"}},
+  "manifest": {"path": "/Report/LoadImages/", "fields":{"StudyUID":"{study}"}},
+  "series": {"uid":0,"number":1,"name":2,"type":3},
+  "image": {"class":0,"uid":1,"url":3,"size":4}
+}

@@ -1,0 +1,9 @@
+[
+  {
+    "AllowedOrigins": ["https://lung3dshare.simo.cool"],
+    "AllowedMethods": ["GET", "PUT", "HEAD"],
+    "AllowedHeaders": ["Content-Type", "If-None-Match"],
+    "ExposeHeaders": ["ETag"],
+    "MaxAgeSeconds": 600
+  }
+]
